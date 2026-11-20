@@ -39,7 +39,9 @@ export function ExportButtons({
     }
     setBusy('excel')
     try {
-      await exportarPainelExcel(painel)
+      await exportarPainelExcel(painel, {
+        empresaNome: usuario?.empresaNome,
+      })
       flash('Planilha baixada')
     } catch {
       flash('Não foi possível gerar a planilha')

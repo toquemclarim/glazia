@@ -93,13 +93,21 @@ async function apiRequest<T>(
     headers.Authorization = `Bearer ${token}`
   }
 
+  const url = joinApiUrl(path)
+  // #region agent log
+  fetch('http://127.0.0.1:7389/ingest/5ef280fb-60e2-4c62-90b6-54c77d63ccfa',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'3268ca'},body:JSON.stringify({sessionId:'3268ca',runId:'pre-fix',hypothesisId:'A-D',location:'src/services/api.ts:apiRequest',message:'api request start',data:{url,method:init.method??'GET',dev:import.meta.env.DEV,origin:typeof location!=='undefined'?location.origin:null,apiUrl:API_URL},timestamp:Date.now()})}).catch(()=>{});
+  // #endregion
   let response: Response
   try {
-    response = await fetch(joinApiUrl(path), {
+    response = await fetch(url, {
       ...init,
       headers,
     })
-  } catch {
+  } catch (error) {
+    const falha = error instanceof Error ? error : new Error(String(error))
+    // #region agent log
+    fetch('http://127.0.0.1:7389/ingest/5ef280fb-60e2-4c62-90b6-54c77d63ccfa',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'3268ca'},body:JSON.stringify({sessionId:'3268ca',runId:'pre-fix',hypothesisId:'A-C',location:'src/services/api.ts:apiRequest:catch',message:'api fetch failed',data:{url,name:falha.name,message:falha.message},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
     throw new Error(
       'Não foi possível conectar à API. Verifique se o servidor está no ar.',
     )
