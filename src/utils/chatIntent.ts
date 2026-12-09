@@ -417,6 +417,10 @@ function money(v: number) {
   return formatCurrency(v)
 }
 
+function margemPercentualExibida(ratio: number): string {
+  return (ratio * 100).toFixed(1).replace('.', ',')
+}
+
 function mesLabel(
   mes: string,
   diaInicio = 1,
@@ -432,9 +436,9 @@ function saudeNota(painel: PainelSocios): number {
   let nota = 50
   if (r.lucrativo) nota += 18
   else nota -= 14
-  if (r.margemPercentual >= 35) nota += 16
-  else if (r.margemPercentual >= 20) nota += 10
-  else if (r.margemPercentual >= 10) nota += 4
+  if (r.margemPercentual >= 0.35) nota += 16
+  else if (r.margemPercentual >= 0.2) nota += 10
+  else if (r.margemPercentual >= 0.1) nota += 4
   else if (r.margemPercentual < 0) nota -= 16
   const fixasPct =
     r.faturamento > 0 ? (r.custosFixos / r.faturamento) * 100 : 40
@@ -468,6 +472,9 @@ export function answerFromPainel(
   const receber = painel.contasAReceber
   const rent = painel.rentabilidade
   const proj = painel.projecao
+  const visao = painel.visaoMes
+  const metaMes = visao?.metaFaturamento ?? null
+  const equilibrioMes = visao?.pontoEquilibrio ?? null
 
   switch (intent) {
     case 'resumo':
@@ -477,7 +484,7 @@ export function answerFromPainel(
         `• Custos variáveis: ${money(r.custosVariaveis)}`,
         `• Custos fixos: ${money(r.custosFixos)}`,
         `• Lucro operacional: ${money(r.lucroOperacional)} (${r.lucrativo ? 'lucrativo' : 'deficitário'})`,
-        `• Margem de contribuição: ${r.margemPercentual.toFixed(1).replace('.', ',')}%`,
+        `• Margem de contribuição: ${margemPercentualExibida(r.margemPercentual)}%`,
         fluxo
           ? `• Saldo de caixa realizado: ${money(fluxo.saldoRealizado)}`
           : null,
@@ -492,8 +499,8 @@ export function answerFromPainel(
       return [
         `Faturamento em ${mes}: ${money(r.faturamento)}.`,
         `Isso é o que foi vendido (DRE) na sua empresa — não confundir com o que já entrou no caixa.`,
-        proj.metaConfortavelFaturamento != null
-          ? `Meta confortável: ${money(proj.metaConfortavelFaturamento)} (${r.faturamento >= proj.metaConfortavelFaturamento ? 'atingida ou acima' : 'ainda abaixo'}).`
+        metaMes != null
+          ? `Meta confortável: ${money(metaMes)} (${r.faturamento >= metaMes ? 'atingida ou acima' : 'ainda abaixo'}).`
           : null,
       ]
         .filter(Boolean)
@@ -505,30 +512,30 @@ export function answerFromPainel(
         r.lucrativo
           ? 'A operação está no azul no DRE (vendas − variáveis − fixos).'
           : 'A operação está no vermelho no DRE. Revise preço, desperdício de material e peso dos fixos.',
-        `Margem de contribuição: ${money(r.margemContribuicao)} (${r.margemPercentual.toFixed(1).replace('.', ',')}%).`,
+        `Margem de contribuição: ${money(r.margemContribuicao)} (${margemPercentualExibida(r.margemPercentual)}%).`,
       ].join('\n')
 
     case 'margem':
       return [
-        `Margem de contribuição em ${mes}: ${r.margemPercentual.toFixed(1).replace('.', ',')}% (${money(r.margemContribuicao)}).`,
+        `Margem de contribuição em ${mes}: ${margemPercentualExibida(r.margemPercentual)}% (${money(r.margemContribuicao)}).`,
         `Faturamento ${money(r.faturamento)} − custos variáveis ${money(r.custosVariaveis)}.`,
-        r.margemPercentual >= 30
+        r.margemPercentual >= 0.3
           ? 'Leitura: margem saudável para vidraçaria — dá para cobrir fixos com mais folga.'
           : 'Leitura: margem apertada — revise preço de box/fachada e consumo de vidro/perfil.',
       ].join('\n')
 
     case 'custos_fixos': {
       const itens = painel.custosFixos.itens.slice(0, 6)
-      const vigentes = painel.custosFixos.vigentes?.slice(0, 6) ?? []
-      const linhas =
-        vigentes.length > 0
-          ? vigentes.map((v) => `• ${v.descricao}: ${money(v.valorMensal)}`)
-          : itens.map(
-              (i) =>
-                `• ${[i.categoria, i.subcategoria].filter(Boolean).join(' / ') || 'Custo'} — ${money(i.valorPrevisto)} (vence ${i.dataVencimento.split('-').reverse().join('/')})`,
-            )
+      const total =
+        painel.custosFixos.totalMensalVigente ??
+        painel.custosFixos.totalPrevisto ??
+        r.custosFixos
+      const linhas = itens.map(
+        (i) =>
+          `• ${[i.categoria, i.subcategoria].filter(Boolean).join(' / ') || 'Custo'} — ${money(i.valorPrevisto)} (vence ${i.dataVencimento.split('-').reverse().join('/')})`,
+      )
       return [
-        `Custos fixos em ${mes}: ${money(painel.custosFixos.totalPrevisto || painel.custosFixos.totalMensalVigente || r.custosFixos)}.`,
+        `Custos fixos em ${mes}: ${money(total)}.`,
         ...linhas,
         linhas.length === 0 ? 'Nenhum custo fixo listado neste período.' : null,
       ]
@@ -633,24 +640,24 @@ export function answerFromPainel(
     case 'meta':
       return [
         `Metas ligadas a ${mes}:`,
-        `• Meta confortável: ${proj.metaConfortavelFaturamento == null ? '—' : money(proj.metaConfortavelFaturamento)}`,
+        `• Meta confortável: ${metaMes == null ? '—' : money(metaMes)}`,
         `• Faturamento atual: ${money(r.faturamento)}`,
-        proj.metaConfortavelFaturamento != null
-          ? `• Falta / sobra vs meta: ${money(r.faturamento - proj.metaConfortavelFaturamento)}`
+        metaMes != null
+          ? `• Falta / sobra vs meta: ${money(r.faturamento - metaMes)}`
           : null,
-        proj.regraMeta ? `Regra: ${proj.regraMeta}` : null,
+        visao?.regraMeta ? `Regra: ${visao.regraMeta}` : null,
       ]
         .filter(Boolean)
         .join('\n')
 
     case 'equilibrio':
       return [
-        `Ponto de equilíbrio em ${mes}: ${proj.pontoEquilibrioFaturamento == null ? '—' : money(proj.pontoEquilibrioFaturamento)}.`,
+        `Ponto de equilíbrio em ${mes}: ${equilibrioMes == null ? '—' : money(equilibrioMes)}.`,
         `É o faturamento mínimo para zerar o mês (cobrir variáveis + fixos com a margem atual).`,
-        proj.pontoEquilibrioFaturamento != null
-          ? r.faturamento >= proj.pontoEquilibrioFaturamento
+        equilibrioMes != null
+          ? r.faturamento >= equilibrioMes
             ? 'Você já passou do equilíbrio neste mês.'
-            : `Faltam ${money(proj.pontoEquilibrioFaturamento - r.faturamento)} de faturamento para equilibrar.`
+            : `Faltam ${money(equilibrioMes - r.faturamento)} de faturamento para equilibrar.`
           : 'Sem margem base suficiente para calcular o equilíbrio.',
       ].join('\n')
 
@@ -726,7 +733,7 @@ export function answerFromPainel(
       return [
         `Saúde financeira de ${mes}: ${nota}/100 — situação ${saudeLabel(nota)}.`,
         `• DRE: ${r.lucrativo ? 'lucrativo' : 'deficitário'} (${money(r.lucroOperacional)})`,
-        `• Margem: ${r.margemPercentual.toFixed(1).replace('.', ',')}%`,
+        `• Margem: ${margemPercentualExibida(r.margemPercentual)}%`,
         fluxo
           ? `• Caixa realizado: ${fluxo.caixaPositivoRealizado ? 'positivo' : 'apertado'} (${money(fluxo.saldoRealizado)})`
           : null,
@@ -765,8 +772,8 @@ export function answerFromPainel(
         `• Custos fixos previstos: ${money(proj.custosFixosPrevistos)}`,
         `• Cobre os fixos? ${proj.cobreCustosFixos ? 'Sim' : 'Não'}`,
         `• Sobra/falta: ${money(proj.sobraOuFalta)}`,
-        `• Ponto de equilíbrio: ${proj.pontoEquilibrioFaturamento == null ? '—' : money(proj.pontoEquilibrioFaturamento)}`,
-        `• Meta confortável: ${proj.metaConfortavelFaturamento == null ? '—' : money(proj.metaConfortavelFaturamento)}`,
+        `• Ponto de equilíbrio: ${equilibrioMes == null ? '—' : money(equilibrioMes)}`,
+        `• Meta confortável: ${metaMes == null ? '—' : money(metaMes)}`,
       ].join('\n')
 
     case 'saidas':

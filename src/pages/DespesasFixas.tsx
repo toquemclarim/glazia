@@ -1,6 +1,8 @@
 import {
   History,
   Infinity as InfinityIcon,
+  LayoutGrid,
+  List,
   Loader2,
   Pencil,
   Plus,
@@ -84,6 +86,152 @@ function parseMoney(raw: string) {
   return Number(raw.replace(/\./g, '').replace(',', '.'))
 }
 
+type VistaCustos = 'grade' | 'lista'
+
+const VISTA_STORAGE_KEY = 'glazia-despesas-vista'
+
+function lerVista(): VistaCustos {
+  try {
+    return localStorage.getItem(VISTA_STORAGE_KEY) === 'lista' ? 'lista' : 'grade'
+  } catch {
+    return 'grade'
+  }
+}
+
+type SituacaoCusto = {
+  temParcelaAberta: boolean
+  pagoMes: boolean
+  pagoHoje: boolean
+  parcelaEmAtraso: boolean
+  vencimentoLabel: string
+  titulo: string
+  historico: string
+  tom: 'ok' | 'late' | 'soon' | 'muted'
+}
+
+function situacaoCusto(item: DespesaFixaCadastro): SituacaoCusto {
+  const temParcelaAberta = Boolean(
+    item.proximaParcela || (item.parcelaMesAtualId && !item.parcelaMesAtualPaga),
+  )
+  const pagoMes = Boolean(item.parcelaMesAtualPaga)
+  const pagoHoje = Boolean(item.pagoHoje)
+  const vencimentoAlvo = ymd(item.proximaParcela?.dataVencimento)
+  const parcelaEmAtraso = Boolean(vencimentoAlvo && vencimentoAlvo < hojeBrasil())
+  const vencimentoLabel = formatDataIso(item.proximaParcela?.dataVencimento)
+  const titulo = pagoMes
+    ? 'Parcela do mês paga'
+    : pagoHoje
+      ? `Registrado hoje · próxima ${vencimentoLabel}`
+      : temParcelaAberta
+        ? parcelaEmAtraso
+          ? `Em atraso · vencimento ${vencimentoLabel}`
+          : `Próximo vencimento ${vencimentoLabel}`
+        : 'Sem parcela em aberto'
+  const historico =
+    (item.qtdPagamentos ?? 0) > 0
+      ? `${item.qtdPagamentos} pagamento(s) no histórico`
+      : 'Ainda sem pagamentos registrados'
+  const tom: SituacaoCusto['tom'] =
+    pagoMes || pagoHoje
+      ? 'ok'
+      : parcelaEmAtraso
+        ? 'late'
+        : temParcelaAberta
+          ? 'soon'
+          : 'muted'
+
+  return {
+    temParcelaAberta,
+    pagoMes,
+    pagoHoje,
+    parcelaEmAtraso,
+    vencimentoLabel,
+    titulo,
+    historico,
+    tom,
+  }
+}
+
+function AcoesDespesa({
+  item,
+  removendo,
+  onHistorico,
+  onEditar,
+  onExcluir,
+}: {
+  item: DespesaFixaCadastro
+  removendo: boolean
+  onHistorico: (item: DespesaFixaCadastro) => void
+  onEditar: (item: DespesaFixaCadastro) => void
+  onExcluir: (item: DespesaFixaCadastro) => void
+}) {
+  return (
+    <div className="df-card-actions">
+      <button
+        type="button"
+        className="btn-icon"
+        aria-label="Histórico de pagamentos"
+        title="Histórico de pagamentos"
+        onClick={() => onHistorico(item)}
+      >
+        <History size={16} />
+      </button>
+      <button
+        type="button"
+        className="btn-icon"
+        aria-label="Editar"
+        title="Editar"
+        onClick={() => onEditar(item)}
+      >
+        <Pencil size={16} />
+      </button>
+      <button
+        type="button"
+        className="btn-icon"
+        aria-label="Remover"
+        title="Remover"
+        disabled={removendo}
+        onClick={() => onExcluir(item)}
+      >
+        {removendo ? <Loader2 className="spin" size={16} /> : <Trash2 size={16} />}
+      </button>
+    </div>
+  )
+}
+
+function SwitchPago({
+  situacao,
+  onMarcar,
+}: {
+  situacao: SituacaoCusto
+  onMarcar: () => void
+}) {
+  const { pagoMes, temParcelaAberta } = situacao
+  return (
+    <label
+      className={`df-switch${pagoMes || !temParcelaAberta ? ' disabled' : ''}`}
+      title={
+        pagoMes
+          ? 'Já quitada neste período'
+          : temParcelaAberta
+            ? 'Marcar como pago'
+            : 'Nada a pagar'
+      }
+    >
+      <span>Pago</span>
+      <input
+        type="checkbox"
+        checked={pagoMes}
+        disabled={pagoMes || !temParcelaAberta}
+        onChange={() => {
+          if (!pagoMes && temParcelaAberta) onMarcar()
+        }}
+      />
+      <span className="df-switch-track" aria-hidden="true" />
+    </label>
+  )
+}
+
 export function DespesasFixas() {
   const { usuario } = useApp()
   const podePagar = usuario?.cargo === 'DIRETOR'
@@ -107,6 +255,16 @@ export function DespesasFixas() {
   const [histOpen, setHistOpen] = useState<DespesaFixaCadastro | null>(null)
   const [histItens, setHistItens] = useState<HistoricoPagamentoItem[]>([])
   const [histLoading, setHistLoading] = useState(false)
+  const [vista, setVista] = useState<VistaCustos>(lerVista)
+
+  const definirVista = (next: VistaCustos) => {
+    setVista(next)
+    try {
+      localStorage.setItem(VISTA_STORAGE_KEY, next)
+    } catch {
+      /* preferência local é opcional */
+    }
+  }
 
   const carregar = useCallback(async () => {
     setLoading(true)
@@ -386,138 +544,171 @@ export function DespesasFixas() {
           </section>
 
           <section className="df-list fade-up">
-            <h3 className="df-list-title">Detalhes e vigência</h3>
-            <div className="df-cards">
-              {itens.map((item) => {
-                const temParcelaAberta = Boolean(
-                  item.proximaParcela ||
-                    (item.parcelaMesAtualId && !item.parcelaMesAtualPaga),
-                )
-                const pagoMes = Boolean(item.parcelaMesAtualPaga)
-                const pagoHoje = Boolean(item.pagoHoje)
-                const vencimentoAlvo = ymd(item.proximaParcela?.dataVencimento)
-                const parcelaEmAtraso = Boolean(
-                  vencimentoAlvo && vencimentoAlvo < hojeBrasil(),
-                )
-                const vencimentoLabel = formatDataIso(
-                  item.proximaParcela?.dataVencimento,
-                )
-                return (
-                <article key={item.id} className="df-card glass">
-                  <div className="df-card-top">
-                    <div>
-                      <strong>{item.descricao}</strong>
-                      <p>{item.categoriaLabel}</p>
-                    </div>
-                    <div className="df-card-actions">
-                      <button
-                        type="button"
-                        className="btn-icon"
-                        aria-label="Histórico de pagamentos"
-                        title="Histórico de pagamentos"
-                        onClick={() => void abrirHistorico(item)}
-                      >
-                        <History size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-icon"
-                        aria-label="Editar"
-                        title="Editar"
-                        onClick={() => abrirEdicao(item)}
-                      >
-                        <Pencil size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-icon"
-                        aria-label="Remover"
-                        title="Remover"
-                        disabled={removendoId === item.id}
-                        onClick={() => void excluir(item)}
-                      >
-                        {removendoId === item.id ? (
-                          <Loader2 className="spin" size={16} />
-                        ) : (
-                          <Trash2 size={16} />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                  <div className="df-card-valor">
-                    {formatCurrency(item.valorMensal)}
-                    <span>/ mês · dia {item.diaVencimento}</span>
-                  </div>
-                  <div className="df-card-vigencia">
-                    {item.semTermino ? (
-                      <span className="df-chip forever">
-                        <InfinityIcon size={13} /> Sem data de término
-                      </span>
-                    ) : (
-                      <span className="df-chip">
-                        Até {item.dataFim?.split('-').reverse().join('/')}
-                      </span>
-                    )}
-                    <span className="df-chip muted">
-                      Desde {item.dataInicio.split('-').reverse().join('/')}
-                    </span>
-                    {item.ultimoPagamento && (
-                      <span className="df-chip paid">
-                        Último pagamento{' '}
-                        {item.ultimoPagamento.split('-').reverse().join('/')}
-                      </span>
-                    )}
-                  </div>
-
-                  {podePagar && (
-                    <div className="df-pay-row">
-                      <div>
-                        <strong>
-                          {pagoMes
-                            ? 'Parcela do mês paga'
-                            : pagoHoje
-                              ? `Registrado hoje · próxima ${vencimentoLabel}`
-                              : temParcelaAberta
-                                ? parcelaEmAtraso
-                                  ? `Em atraso · vencimento ${vencimentoLabel}`
-                                  : `Próximo vencimento ${vencimentoLabel}`
-                                : 'Sem parcela em aberto'}
-                        </strong>
-                        <p>
-                          {(item.qtdPagamentos ?? 0) > 0
-                            ? `${item.qtdPagamentos} pagamento(s) no histórico`
-                            : 'Ainda sem pagamentos registrados'}
-                        </p>
-                      </div>
-                      <label
-                        className={`df-switch${pagoMes || !temParcelaAberta ? ' disabled' : ''}`}
-                        title={
-                          pagoMes
-                            ? 'Já quitada neste mês'
-                            : temParcelaAberta
-                              ? 'Marcar como pago'
-                              : 'Nada a pagar'
-                        }
-                      >
-                        <span>Pago</span>
-                        <input
-                          type="checkbox"
-                          checked={pagoMes}
-                          disabled={pagoMes || !temParcelaAberta}
-                          onChange={() => {
-                            if (!pagoMes && temParcelaAberta) {
-                              setConfirmPago(item)
-                            }
-                          }}
-                        />
-                        <span className="df-switch-track" aria-hidden="true" />
-                      </label>
-                    </div>
-                  )}
-                </article>
-                )
-              })}
+            <div className="df-list-head">
+              <h3 className="df-list-title">Detalhes e vigência</h3>
+              <div
+                className="df-vista"
+                role="group"
+                aria-label="Formato de visualização"
+              >
+                <button
+                  type="button"
+                  className={vista === 'grade' ? 'ativo' : undefined}
+                  aria-pressed={vista === 'grade'}
+                  onClick={() => definirVista('grade')}
+                >
+                  <LayoutGrid size={15} /> Grade
+                </button>
+                <button
+                  type="button"
+                  className={vista === 'lista' ? 'ativo' : undefined}
+                  aria-pressed={vista === 'lista'}
+                  onClick={() => definirVista('lista')}
+                >
+                  <List size={15} /> Lista
+                </button>
+              </div>
             </div>
+            {vista === 'grade' ? (
+              <div className="df-cards">
+                {itens.map((item) => {
+                  const situacao = situacaoCusto(item)
+                  return (
+                    <article key={item.id} className="df-card glass">
+                      <div className="df-card-top">
+                        <div>
+                          <strong>{item.descricao}</strong>
+                          <p>{item.categoriaLabel}</p>
+                        </div>
+                        <AcoesDespesa
+                          item={item}
+                          removendo={removendoId === item.id}
+                          onHistorico={(atual) => void abrirHistorico(atual)}
+                          onEditar={abrirEdicao}
+                          onExcluir={(atual) => void excluir(atual)}
+                        />
+                      </div>
+                      <div className="df-card-valor">
+                        {formatCurrency(item.valorMensal)}
+                        <span>/ mês · dia {item.diaVencimento}</span>
+                      </div>
+                      <div className="df-card-vigencia">
+                        {item.semTermino ? (
+                          <span className="df-chip forever">
+                            <InfinityIcon size={13} /> Sem data de término
+                          </span>
+                        ) : (
+                          <span className="df-chip">
+                            Até {item.dataFim?.split('-').reverse().join('/')}
+                          </span>
+                        )}
+                        <span className="df-chip muted">
+                          Desde {item.dataInicio.split('-').reverse().join('/')}
+                        </span>
+                        {item.ultimoPagamento && (
+                          <span className="df-chip paid">
+                            Último pagamento{' '}
+                            {item.ultimoPagamento.split('-').reverse().join('/')}
+                          </span>
+                        )}
+                      </div>
+
+                      {podePagar && (
+                        <div className="df-pay-row">
+                          <div>
+                            <strong>{situacao.titulo}</strong>
+                            <p>{situacao.historico}</p>
+                          </div>
+                          <SwitchPago
+                            situacao={situacao}
+                            onMarcar={() => setConfirmPago(item)}
+                          />
+                        </div>
+                      )}
+                    </article>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="table-wrap glass df-table-wrap">
+                <table className="data df-table">
+                  <thead>
+                    <tr>
+                      <th>Custo</th>
+                      <th>Valor</th>
+                      <th>Vigência</th>
+                      <th>Situação</th>
+                      {podePagar && <th>Pago</th>}
+                      <th className="df-table-actions">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {itens.map((item) => {
+                      const situacao = situacaoCusto(item)
+                      return (
+                        <tr key={item.id}>
+                          <td className="df-table-nome">
+                            <strong>{item.descricao}</strong>
+                            <span>{item.categoriaLabel}</span>
+                          </td>
+                          <td className="df-table-valor">
+                            {formatCurrency(item.valorMensal)}
+                            <span className="df-table-sub">
+                              / mês · dia {item.diaVencimento}
+                            </span>
+                          </td>
+                          <td>
+                            <span>
+                              {item.semTermino
+                                ? 'Sem término'
+                                : `Até ${item.dataFim?.split('-').reverse().join('/')}`}
+                            </span>
+                            <span className="df-table-sub">
+                              Desde{' '}
+                              {item.dataInicio.split('-').reverse().join('/')}
+                            </span>
+                            {item.ultimoPagamento && (
+                              <span className="df-table-sub paid">
+                                Último pagamento{' '}
+                                {item.ultimoPagamento
+                                  .split('-')
+                                  .reverse()
+                                  .join('/')}
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            <strong className={`df-status ${situacao.tom}`}>
+                              {situacao.titulo}
+                            </strong>
+                            <span className="df-table-sub">
+                              {situacao.historico}
+                            </span>
+                          </td>
+                          {podePagar && (
+                            <td>
+                              <SwitchPago
+                                situacao={situacao}
+                                onMarcar={() => setConfirmPago(item)}
+                              />
+                            </td>
+                          )}
+                          <td className="df-table-actions">
+                            <AcoesDespesa
+                              item={item}
+                              removendo={removendoId === item.id}
+                              onHistorico={(atual) => void abrirHistorico(atual)}
+                              onEditar={abrirEdicao}
+                              onExcluir={(atual) => void excluir(atual)}
+                            />
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
         </>
       )}

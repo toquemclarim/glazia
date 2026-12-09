@@ -8,6 +8,7 @@ import type {
 import { rotuloTipoCor } from './coresVenda'
 import { formatCurrency, formatDate, textoSemCodigoInterno } from './format'
 import { rotuloComPeriodo } from './periodo'
+import { temPosicaoCaixa, valorCaixaExibido } from './caixaPosicao'
 
 type Planilha = Worksheet
 type Pasta = Workbook
@@ -170,7 +171,7 @@ export async function gerarPlanilhaAnalise(
     corAba: 'FF16120E',
     titulo: 'Produtos',
     explicacao:
-      'Ranking pelo lucro do período. A margem é o lucro dividido pela receita. A parte da receita mostra o peso de cada produto no faturamento.',
+      'Lucro da venda: receita menos o custo lançado nela. Estoque e custo fixo ficam na DRE e não entram neste ranking.',
     colunaNome: 'Produto',
     colunaDetalhe: 'Linha',
     itens: [...painel.rentabilidade.porProduto]
@@ -415,7 +416,7 @@ function montarResumo(pasta: Pasta, painel: PainelSocios, ctx: Contexto) {
     linha += 1
     faixa(sheet, linha, 1, 4, {
       valor:
-        'A cor desta tabela é a cor do material (perfil, vidro ou acessório). Não usa a legenda financeira abaixo.',
+        'Quantas peças usaram cada cor. O mesmo item pode aparecer em mais de uma cor, então esta lista não soma o faturamento.',
       tom: 'papel',
       italico: true,
       quebrar: true,
@@ -427,7 +428,7 @@ function montarResumo(pasta: Pasta, painel: PainelSocios, ctx: Contexto) {
       { coluna: 1, titulo: 'Tipo' },
       { coluna: 2, titulo: 'Cor do material' },
       { coluna: 3, titulo: 'Itens', alinhar: 'center' },
-      { coluna: 4, titulo: 'Receita', alinhar: 'right' },
+      { coluna: 4, titulo: 'Peças', alinhar: 'center' },
     ])
     linha += 1
     mix.forEach((item, indice) => {
@@ -452,10 +453,10 @@ function montarResumo(pasta: Pasta, painel: PainelSocios, ctx: Contexto) {
         borda: 'grade',
       })
       escrever(sheet, linha, 4, {
-        valor: item.receita,
+        valor: item.quantidade,
         tom,
-        formato: FMT_BRL,
-        alinhar: 'right',
+        formato: FMT_INT,
+        alinhar: 'center',
         borda: 'grade',
       })
       linha += 1
@@ -1101,6 +1102,7 @@ function escreverBloco(
 
 function escreverMetas(sheet: Planilha, linha: number, painel: PainelSocios): number {
   const projecao = painel.projecao
+  const visao = painel.visaoMes
   const cobre = projecao.cobreCustosFixos
   const linhas: Array<{
     conta: string
@@ -1111,13 +1113,14 @@ function escreverMetas(sheet: Planilha, linha: number, painel: PainelSocios): nu
   }> = [
     {
       conta: 'Ponto de equilíbrio',
-      valor: projecao.pontoEquilibrioFaturamento,
-      leitura: 'Faturamento mínimo para zerar o período',
+      valor: visao?.pontoEquilibrio ?? null,
+      leitura: 'Faturamento mínimo para zerar o período exibido',
     },
     {
       conta: 'Meta confortável',
-      valor: projecao.metaConfortavelFaturamento,
-      leitura: projecao.regraMeta || 'Referência acima do ponto de equilíbrio',
+      valor: visao?.metaFaturamento ?? null,
+      leitura:
+        visao?.regraMeta || 'Custo fixo do período mais 20% de lucro desejado',
     },
     {
       conta: 'Cobre os custos fixos?',
@@ -1477,6 +1480,15 @@ function linhasFluxo(fluxo: FluxoCaixaMensal | undefined): LinhaBloco[] {
     ]
   }
   return [
+    ...(temPosicaoCaixa(fluxo)
+      ? [
+          {
+            conta: 'Saldo no início do mês',
+            valor: fluxo.saldoInicioMes ?? 0,
+            leitura: 'Ponto de partida mais o movimento dos meses anteriores visíveis',
+          },
+        ]
+      : []),
     {
       conta: 'Entradas previstas',
       valor: fluxo.entradasPrevistas,
@@ -1505,11 +1517,17 @@ function linhasFluxo(fluxo: FluxoCaixaMensal | undefined): LinhaBloco[] {
       tomValor: tomDoValor(fluxo.saldoPrevisto),
     },
     {
-      conta: 'Saldo realizado',
-      valor: fluxo.saldoRealizado,
-      leitura: 'Dinheiro que de fato sobrou ou faltou',
+      conta: temPosicaoCaixa(fluxo) ? 'Posição de caixa' : 'Saldo realizado',
+      valor: temPosicaoCaixa(fluxo)
+        ? valorCaixaExibido(fluxo)
+        : fluxo.saldoRealizado,
+      leitura: temPosicaoCaixa(fluxo)
+        ? 'Saldo inicial mais entradas recebidas menos saídas pagas desde o início da análise'
+        : 'Dinheiro que de fato sobrou ou faltou',
       negrito: true,
-      tomLinha: tomDoValor(fluxo.saldoRealizado),
+      tomLinha: tomDoValor(
+        temPosicaoCaixa(fluxo) ? valorCaixaExibido(fluxo) : fluxo.saldoRealizado,
+      ),
     },
   ]
 }
@@ -1557,6 +1575,11 @@ function situacaoCaixa(fluxo: FluxoCaixaMensal | undefined): {
   tom: Tom
 } {
   if (!fluxo) return { rotulo: 'Sem lançamento', tom: 'muted' }
+  if (temPosicaoCaixa(fluxo)) {
+    return valorCaixaExibido(fluxo) >= 0
+      ? { rotulo: 'No azul', tom: 'ok' }
+      : { rotulo: 'Apertado', tom: 'bad' }
+  }
   if (fluxo.caixaPositivoRealizado) return { rotulo: 'No azul', tom: 'ok' }
   if (fluxo.caixaPositivoPrevisto) return { rotulo: 'Previsto no azul', tom: 'warn' }
   return { rotulo: 'Apertado', tom: 'bad' }

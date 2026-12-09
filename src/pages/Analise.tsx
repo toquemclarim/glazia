@@ -13,7 +13,7 @@ import {
 import { ExportButtons } from '../components/ExportButtons'
 import { useApp } from '../context/AppContext'
 import { useTheme } from '../context/ThemeContext'
-import { marcarContaRecebida, obterPainelSocios } from '../services/api'
+import { marcarContaRecebida, obterPainelSocios, informarSaldoCaixaInicial } from '../services/api'
 import { onTourAction } from '../tour/events'
 import type { ContaAReceberItem, PainelSocios } from '../types'
 import {
@@ -26,9 +26,12 @@ import {
   formatDiaCurto,
   mesAtualComercial,
   normalizarDiaInicio,
+  periodoDoMes,
+  periodoVisivel,
   rotuloComPeriodo,
   rotuloPeriodo,
 } from '../utils/periodo'
+import { caixaExibidoPositivo, temPosicaoCaixa, valorCaixaExibido } from '../utils/caixaPosicao'
 import { rotuloTipoCor } from '../utils/coresVenda'
 
 const BRONZE = '#c9a06a'
@@ -83,10 +86,17 @@ function ChartTooltip({
 }
 
 export function Analise() {
-  const { error: authError, usuario } = useApp()
+  const { error: authError, usuario, podeGestaoFinanceira, atualizarUsuario } = useApp()
   const { theme } = useTheme()
   const diaInicio = normalizarDiaInicio(usuario?.diaInicioPeriodo)
-  const meses = useMemo(() => monthOptions(), [])
+  const analiseInicio = usuario?.analiseInicio ?? null
+  const meses = useMemo(
+    () =>
+      monthOptions().filter((item) =>
+        periodoVisivel(periodoDoMes(item, diaInicio), analiseInicio),
+      ),
+    [diaInicio, analiseInicio],
+  )
   const [mes, setMes] = useState(() => mesAtualComercial(diaInicio))
   const [painel, setPainel] = useState<PainelSocios | null>(null)
   const [loading, setLoading] = useState(true)
@@ -97,6 +107,10 @@ export function Analise() {
   const [valorMenor, setValorMenor] = useState('')
   const [erroReceber, setErroReceber] = useState<string | null>(null)
   const [recebendoId, setRecebendoId] = useState<string | null>(null)
+  const [editandoSaldo, setEditandoSaldo] = useState(false)
+  const [textoSaldo, setTextoSaldo] = useState('')
+  const [erroSaldo, setErroSaldo] = useState<string | null>(null)
+  const [salvandoSaldo, setSalvandoSaldo] = useState(false)
   const [tourDemoReceber, setTourDemoReceber] = useState<
     'off' | 'escolher' | 'menor'
   >('off')
@@ -133,7 +147,7 @@ export function Analise() {
     } finally {
       setLoading(false)
     }
-  }, [mes])
+  }, [mes, usuario?.saldoCaixaInicial])
 
   useEffect(() => {
     void carregar()
@@ -186,6 +200,35 @@ export function Analise() {
     void confirmarRecebimento(Math.round(pago * 100) / 100)
   }
 
+  async function salvarSaldoInicial() {
+    const limpo = textoSaldo.trim().replace(/\s/g, '')
+    const normalizado = limpo.includes(',')
+      ? limpo.replace(/\./g, '').replace(',', '.')
+      : limpo
+    const valor = Number(normalizado)
+    if (!limpo || !Number.isFinite(valor)) {
+      setErroSaldo('Informe o valor que havia em caixa')
+      return
+    }
+    setSalvandoSaldo(true)
+    setErroSaldo(null)
+    try {
+      const resposta = await informarSaldoCaixaInicial(
+        Math.round(valor * 100) / 100,
+      )
+      atualizarUsuario({ saldoCaixaInicial: resposta.saldoCaixaInicial })
+      setEditandoSaldo(false)
+    } catch (falha) {
+      setErroSaldo(
+        falha instanceof Error
+          ? falha.message
+          : 'Não foi possível guardar o saldo',
+      )
+    } finally {
+      setSalvandoSaldo(false)
+    }
+  }
+
   const gridStroke =
     theme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(40,32,24,0.1)'
   const tickFill = theme === 'dark' ? '#b8b0a6' : '#6a6158'
@@ -196,6 +239,9 @@ export function Analise() {
   const projecao = painel?.projecao
   const visaoMes = painel?.visaoMes
   const fluxoCaixa = painel?.fluxoCaixa
+  const posicaoAtiva = temPosicaoCaixa(fluxoCaixa)
+  const caixaNumero = valorCaixaExibido(fluxoCaixa)
+  const caixaNoAzul = caixaExibidoPositivo(fluxoCaixa)
   const contasAReceber = painel?.contasAReceber
   const ehProjecao = Boolean(visaoMes?.ehProjecao)
   const mesAtual = painel?.periodo?.mesAtual ?? mesAtualComercial(diaInicio)
@@ -372,9 +418,9 @@ export function Analise() {
             <div>
               <span>Meta confortável</span>
               <strong>
-                {projecao?.metaConfortavelFaturamento == null
+                {visaoMes?.metaFaturamento == null
                   ? '—'
-                  : formatCurrency(projecao.metaConfortavelFaturamento)}
+                  : formatCurrency(visaoMes.metaFaturamento)}
               </strong>
             </div>
           </div>
@@ -403,35 +449,50 @@ export function Analise() {
 
         <div
           data-tour="analise-caixa"
-          className={`glass analise-bloco ${
-            (fluxoCaixa?.caixaPositivoRealizado ??
-            fluxoCaixa?.caixaPositivoPrevisto)
-              ? 'profit'
-              : 'deficit'
-          }`}
+          className={`glass analise-bloco ${caixaNoAzul ? 'profit' : 'deficit'}`}
         >
           <header>
             <p className="section-title">Fluxo de caixa</p>
             <h2>
-              {fluxoCaixa?.caixaPositivoRealizado
-                ? 'Caixa no azul'
-                : fluxoCaixa?.caixaPositivoPrevisto
-                  ? 'Caixa previsto positivo'
-                  : 'Caixa apertado'}
+              {posicaoAtiva
+                ? caixaNoAzul
+                  ? 'Caixa no azul'
+                  : 'Caixa apertado'
+                : fluxoCaixa?.caixaPositivoRealizado
+                  ? 'Caixa no azul'
+                  : fluxoCaixa?.caixaPositivoPrevisto
+                    ? 'Caixa previsto positivo'
+                    : 'Caixa apertado'}
             </h2>
             <p>
-              Dinheiro que <strong>entra e sai</strong> no mês — inclui
-              recebimentos de vendas de meses anteriores. Marcar como Recebido
-              nas contas a receber atualiza o caixa realizado.
+              {posicaoAtiva
+                ? 'Posição de caixa até o fim deste mês: saldo inicial mais o que entrou e saiu desde o início da análise.'
+                : <>
+                    Dinheiro que <strong>entra e sai</strong> no mês — inclui
+                    recebimentos de vendas de meses anteriores. Marcar como Recebido
+                    nas contas a receber atualiza o caixa realizado.
+                  </>}
             </p>
           </header>
           <div className="analise-bloco-valor">
-            {(fluxoCaixa?.saldoRealizado ?? 0) > 0 ? '+' : ''}
-            {formatCurrency(
-              fluxoCaixa?.saldoRealizado ?? fluxoCaixa?.saldoPrevisto ?? 0,
-            )}
+            {caixaNumero > 0 ? '+' : ''}
+            {formatCurrency(caixaNumero)}
           </div>
           <div className="analise-bloco-grid">
+            {posicaoAtiva && (
+              <div>
+                <span>
+                  {fluxoCaixa?.analiseInicio &&
+                  painel?.periodo &&
+                  painel.periodo.inicio <= fluxoCaixa.analiseInicio
+                    ? `Saldo em ${fluxoCaixa.analiseInicio.split('-').reverse().join('/')}`
+                    : 'Saldo no início do mês'}
+                </span>
+                <strong>
+                  {formatCurrency(fluxoCaixa?.saldoInicioMes ?? 0)}
+                </strong>
+              </div>
+            )}
             <div>
               <span>Entradas previstas</span>
               <strong>
@@ -461,6 +522,73 @@ export function Analise() {
               </strong>
             </div>
           </div>
+          {posicaoAtiva && podeGestaoFinanceira && (
+            <div style={{ marginTop: '0.85rem' }}>
+              {editandoSaldo ? (
+                <div className="field">
+                  <label htmlFor="corrigir-saldo-inicial">
+                    Saldo de caixa em{' '}
+                    {(fluxoCaixa?.analiseInicio ?? analiseInicio ?? '')
+                      .split('-')
+                      .reverse()
+                      .join('/')}
+                  </label>
+                  <input
+                    id="corrigir-saldo-inicial"
+                    inputMode="decimal"
+                    value={textoSaldo}
+                    disabled={salvandoSaldo}
+                    onChange={(event) => {
+                      setTextoSaldo(event.target.value)
+                      setErroSaldo(null)
+                    }}
+                  />
+                  <div className="df-form-actions" style={{ marginTop: '0.6rem' }}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={salvandoSaldo}
+                      onClick={() => {
+                        setEditandoSaldo(false)
+                        setErroSaldo(null)
+                      }}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-accent"
+                      disabled={salvandoSaldo}
+                      onClick={() => void salvarSaldoInicial()}
+                    >
+                      {salvandoSaldo ? 'Guardando…' : 'Usar este saldo'}
+                    </button>
+                  </div>
+                  {erroSaldo && <p className="lanc-error">{erroSaldo}</p>}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    const atual = fluxoCaixa?.saldoCaixaInicial
+                    setTextoSaldo(
+                      atual == null
+                        ? ''
+                        : atual.toLocaleString('pt-BR', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          }),
+                    )
+                    setErroSaldo(null)
+                    setEditandoSaldo(true)
+                  }}
+                >
+                  Corrigir saldo inicial
+                </button>
+              )}
+            </div>
+          )}
           {visaoMes?.leitura && (
             <p className="analise-bloco-nota">{visaoMes.leitura}</p>
           )}
@@ -616,9 +744,9 @@ export function Analise() {
         <div className="glass stat-card">
           <div className="label">Ponto de equilíbrio</div>
           <div className="value">
-            {projecao?.pontoEquilibrioFaturamento == null
+            {visaoMes?.pontoEquilibrio == null
               ? '—'
-              : formatCurrency(projecao.pontoEquilibrioFaturamento)}
+              : formatCurrency(visaoMes.pontoEquilibrio)}
           </div>
         </div>
         <div className="glass stat-card">
@@ -826,8 +954,8 @@ export function Analise() {
           <h2>Cores informadas no mês</h2>
         </div>
         <p className="lanc-muted" style={{ marginTop: 0 }}>
-          Só entram itens em que a cor daquele tipo foi preenchida. Não
-          informado não aparece no mix.
+          Conta itens e peças em que a cor foi preenchida. O mesmo item pode
+          aparecer em mais de uma cor, então esta tabela não soma o faturamento.
         </p>
         <div className="table-wrap">
           <table className="data">
@@ -836,7 +964,7 @@ export function Analise() {
                 <th>Tipo</th>
                 <th>Cor</th>
                 <th>Itens</th>
-                <th>Receita</th>
+                <th>Peças</th>
               </tr>
             </thead>
             <tbody>
@@ -857,9 +985,7 @@ export function Analise() {
                     </td>
                     <td>{item.cor}</td>
                     <td>{item.qtdItens}</td>
-                    <td style={{ color: 'var(--success)' }}>
-                      {formatCurrency(item.receita)}
-                    </td>
+                    <td>{item.quantidade.toLocaleString('pt-BR')}</td>
                   </tr>
                 ))
               )}
@@ -871,6 +997,10 @@ export function Analise() {
       <div className="glass" style={{ padding: '1.25rem' }}>
         <div className="panel-header">
           <h2>Ranking de rentabilidade por produto</h2>
+          <p className="lanc-muted" style={{ marginTop: 0 }}>
+            Lucro da venda: receita menos o custo lançado nela. Estoque e
+            custo fixo ficam na DRE.
+          </p>
         </div>
         <div className="table-wrap">
           <table className="data">

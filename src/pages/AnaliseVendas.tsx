@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { useApp } from '../context/AppContext'
 import {
   calendarioVendasLancamento,
   listarVendasLancamento,
@@ -17,6 +18,11 @@ import {
 } from '../services/api'
 import type { VendaDetalhe, VendaResumo } from '../types'
 import { rotuloCoresItem } from '../utils/coresVenda'
+import {
+  normalizarDiaInicio,
+  periodoDoMes,
+  periodoVisivel,
+} from '../utils/periodo'
 import {
   capitalize,
   formatCurrency,
@@ -129,6 +135,9 @@ function VereditoIcon({ nivel }: { nivel: VereditoNivel }) {
 }
 
 export function AnaliseVendas() {
+  const { usuario } = useApp()
+  const diaInicio = normalizarDiaInicio(usuario?.diaInicioPeriodo)
+  const analiseInicio = usuario?.analiseInicio ?? null
   const [busca, setBusca] = useState('')
   const [buscaDebounced, setBuscaDebounced] = useState('')
   const [mes, setMes] = useState(() => monthFromDate(todayLocal()))
@@ -304,6 +313,12 @@ export function AnaliseVendas() {
                 type="button"
                 className="av-icon-btn"
                 onClick={() => setMes((m) => shiftMonth(m, -1))}
+                disabled={
+                  !periodoVisivel(
+                    periodoDoMes(shiftMonth(mes, -1), diaInicio),
+                    analiseInicio,
+                  )
+                }
                 aria-label="Mês anterior"
               >
                 <ChevronLeft size={18} />

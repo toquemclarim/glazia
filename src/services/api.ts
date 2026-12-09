@@ -195,6 +195,16 @@ export async function alterarPeriodoMes(diaInicioPeriodo: number) {
   })
 }
 
+export async function informarSaldoCaixaInicial(saldoCaixaInicial: number) {
+  return apiRequest<{
+    saldoCaixaInicial: number
+    analiseInicio: string
+  }>('/conta/saldo-inicial', {
+    method: 'PATCH',
+    body: JSON.stringify({ saldoCaixaInicial }),
+  })
+}
+
 export async function obterUsuario(): Promise<Usuario> {
   return apiRequest<Usuario>('/auth/me')
 }

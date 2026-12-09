@@ -13,6 +13,7 @@ import {
   AlterarEmailDto,
   AlterarPeriodoDto,
   AlterarSenhaDto,
+  InformarSaldoCaixaDto,
 } from './dto/conta.dto';
 
 @Controller('conta')
@@ -53,6 +54,17 @@ export class ContaController {
     return this.authService.alterarDiaInicioPeriodo(
       auth.empresaId,
       body.diaInicioPeriodo,
+    );
+  }
+
+  @Patch('saldo-inicial')
+  informarSaldoInicial(
+    @CurrentAuth() auth: AuthContext,
+    @Body() body: InformarSaldoCaixaDto,
+  ) {
+    return this.authService.informarSaldoCaixaInicial(
+      auth,
+      body.saldoCaixaInicial,
     );
   }
 

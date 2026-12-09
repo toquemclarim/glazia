@@ -61,6 +61,10 @@ export interface Usuario {
   empresaBloqueada?: boolean
   /** Dia em que o mês da análise começa (1 = calendário). Vale para a empresa. */
   diaInicioPeriodo?: number
+  /** Primeiro dia visível. Nulo = histórico inteiro. */
+  analiseInicio?: string | null
+  /** Caixa na abertura de analiseInicio. Nulo = ainda não informado. */
+  saldoCaixaInicial?: number | null
 }
 
 export interface UsuarioEquipe {
@@ -239,6 +243,14 @@ export interface FluxoCaixaMensal {
   saldoRealizado: number
   caixaPositivoPrevisto: boolean
   caixaPositivoRealizado: boolean
+  /** Primeiro dia visível, quando a empresa tem corte. */
+  analiseInicio?: string | null
+  /** Dinheiro informado na abertura do corte. Nulo = ainda não informado. */
+  saldoCaixaInicial?: number | null
+  /** Posição no início do mês selecionado. */
+  saldoInicioMes?: number | null
+  /** Saldo inicial + movimento visível até o fim do mês selecionado. */
+  posicaoCaixa?: number | null
 }
 
 export interface ContaAReceberItem {

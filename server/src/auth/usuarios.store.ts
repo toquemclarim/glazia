@@ -77,6 +77,8 @@ export class UsuariosStore implements OnModuleInit {
     trialFim: string | null;
     nomeFantasia: string;
     diaInicioPeriodo: number;
+    analiseInicio: string | null;
+    saldoCaixaInicial: number | null;
   } | null> {
     const [row] = await this.db.query<{
       status_assinatura: string;
@@ -85,6 +87,8 @@ export class UsuariosStore implements OnModuleInit {
       trial_fim: Date | string | null;
       nome_fantasia: string;
       dia_inicio_periodo: number | null;
+      analise_inicio: string | null;
+      saldo_caixa_inicial: number | null;
     }>(
       `
       SELECT
@@ -93,7 +97,9 @@ export class UsuariosStore implements OnModuleInit {
         trial_inicio,
         trial_fim,
         nome_fantasia,
-        dia_inicio_periodo
+        dia_inicio_periodo,
+        analise_inicio,
+        saldo_caixa_inicial
       FROM ${this.db.table('dim_empresa')}
       WHERE id_empresa = @empresaId
       LIMIT 1
@@ -118,6 +124,13 @@ export class UsuariosStore implements OnModuleInit {
       nomeFantasia: row.nome_fantasia,
       diaInicioPeriodo:
         Number.isInteger(dia) && dia >= 1 && dia <= 28 ? dia : 1,
+      analiseInicio: row.analise_inicio
+        ? String(row.analise_inicio).slice(0, 10)
+        : null,
+      saldoCaixaInicial:
+        row.saldo_caixa_inicial == null
+          ? null
+          : Number(row.saldo_caixa_inicial),
     };
   }
 

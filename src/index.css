@@ -3766,10 +3766,111 @@ table.data tr:hover td {
   box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
+.df-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  flex-wrap: wrap;
+}
+
 .df-list-title {
   font-size: 0.95rem;
   font-weight: 650;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0;
+}
+
+.df-vista {
+  display: inline-flex;
+  padding: 0.18rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-panel-solid) 72%, transparent);
+  gap: 0.12rem;
+}
+
+.df-vista button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.38rem 0.7rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.df-vista button:hover {
+  color: var(--text);
+}
+
+.df-vista button.ativo {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+}
+
+.df-table-wrap {
+  overflow-x: auto;
+}
+
+.df-table td.df-table-nome strong {
+  display: block;
+  font-size: 0.92rem;
+}
+
+.df-table td.df-table-nome span,
+.df-table-sub {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.df-table-valor {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.df-table-sub.paid {
+  color: var(--success);
+}
+
+.df-status {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.df-status.ok {
+  color: var(--success, #2d9f6f);
+}
+
+.df-status.late {
+  color: var(--danger);
+}
+
+.df-status.soon {
+  color: var(--text);
+}
+
+.df-status.muted {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.df-table-actions {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.df-table .df-switch {
+  white-space: nowrap;
 }
 
 .df-cards {

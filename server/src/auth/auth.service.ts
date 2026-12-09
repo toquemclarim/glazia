@@ -20,6 +20,7 @@ import type { AuthContext, JwtPayload } from './auth-context';
 import type { SignupDto } from './dto/signup.dto';
 import { normalizarDiaInicio } from '../periodo/periodo';
 import { hashPassword, verifyPassword } from './password.util';
+import { assertDiretoria } from './roles';
 import { UsuariosStore, type UsuarioAuthRow } from './usuarios.store';
 
 @Injectable()
@@ -253,6 +254,41 @@ export class AuthService {
     return { diaInicioPeriodo: Number(row.dia_inicio_periodo) };
   }
 
+  async informarSaldoCaixaInicial(auth: AuthContext, saldo: number) {
+    assertDiretoria(auth);
+    if (!Number.isFinite(saldo)) {
+      throw new BadRequestException('Informe o saldo de caixa');
+    }
+    const valor = Math.round(saldo * 100) / 100;
+    const [empresa] = await this.db.query<{ analise_inicio: string | null }>(
+      `
+      SELECT analise_inicio
+      FROM ${this.db.table('dim_empresa')}
+      WHERE id_empresa = @empresaId
+      LIMIT 1
+    `,
+      { empresaId: auth.empresaId },
+    );
+    if (!empresa?.analise_inicio) {
+      throw new BadRequestException(
+        'Esta empresa não pede saldo inicial de caixa',
+      );
+    }
+    await this.db.query(
+      `
+      UPDATE ${this.db.table('dim_empresa')}
+      SET saldo_caixa_inicial = @valor,
+          alterado_em = now()
+      WHERE id_empresa = @empresaId
+    `,
+      { empresaId: auth.empresaId, valor },
+    );
+    return {
+      saldoCaixaInicial: valor,
+      analiseInicio: String(empresa.analise_inicio).slice(0, 10),
+    };
+  }
+
   async changeEmail(userId: string, novoEmail: string, senhaAtual: string) {
     const user = await this.usuariosStore.findById(userId);
     if (!user || !verifyPassword(senhaAtual, user.senha_hash)) {
@@ -344,6 +380,8 @@ export class AuthService {
       trialFim: string | null;
       nomeFantasia: string;
       diaInicioPeriodo: number;
+      analiseInicio: string | null;
+      saldoCaixaInicial: number | null;
     } | null,
   ) {
     const status = assinatura?.statusAssinatura ?? 'ativa';
@@ -369,6 +407,8 @@ export class AuthService {
         status === 'trial' ? diasRestantesTrial(trialFim) : null,
       empresaBloqueada: empresaBloqueada(status),
       diaInicioPeriodo: assinatura?.diaInicioPeriodo ?? 1,
+      analiseInicio: assinatura?.analiseInicio ?? null,
+      saldoCaixaInicial: assinatura?.saldoCaixaInicial ?? null,
     };
   }
 }

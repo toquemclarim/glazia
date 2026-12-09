@@ -1,5 +1,13 @@
 import { Type } from 'class-transformer';
-import { IsEmail, IsInt, IsString, Max, Min, MinLength } from 'class-validator';
+import {
+  IsEmail,
+  IsInt,
+  IsNumber,
+  IsString,
+  Max,
+  Min,
+  MinLength,
+} from 'class-validator';
 
 export class AlterarSenhaDto {
   @IsString()
@@ -30,4 +38,12 @@ export class AlterarEmailDto {
   @IsString()
   @MinLength(4)
   senhaAtual!: string;
+}
+
+export class InformarSaldoCaixaDto {
+  @Type(() => Number)
+  @IsNumber({}, { message: 'Informe o saldo de caixa' })
+  @Min(-99999999.99)
+  @Max(99999999.99)
+  saldoCaixaInicial!: number;
 }

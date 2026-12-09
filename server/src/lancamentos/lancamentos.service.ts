@@ -9,8 +9,12 @@ import { assertAnalista, assertConsultaVendas, assertOperador } from '../auth/ro
 import { DatabaseService, type Queryable } from '../database/database.service';
 import {
   carregarDiaInicioPeriodo,
+  carregarRecorteAnalise,
+  dataVisivel,
   mesAtualComercial,
   periodoDoMes,
+  sqlCustoVisivel,
+  sqlDataVisivel,
 } from '../periodo/periodo';
 import type {
   AtualizarCustoEstoqueDto,
@@ -100,17 +104,34 @@ function novoIdFluxo(): string {
 export class LancamentosService {
   constructor(private readonly db: DatabaseService) {}
 
+  private async recorte(empresaId: string) {
+    return carregarRecorteAnalise(this.db, empresaId);
+  }
+
+  private async assertDataNoRecorte(empresaId: string, data: string | null) {
+    const { analiseInicio } = await this.recorte(empresaId);
+    if (!dataVisivel(data, analiseInicio)) {
+      throw new BadRequestException(
+        'Essa data é anterior ao início da análise desta empresa',
+      );
+    }
+  }
+
   private assertOperador(auth: AuthContext) {
     assertOperador(auth);
   }
 
   async listarVendas(auth: AuthContext, query: ListarVendasQueryDto) {
     assertConsultaVendas(auth);
+    const recorte = await this.recorte(auth.empresaId);
     const vendas = this.db.table('fato_venda');
     const itens = this.db.table('fato_venda_item');
     const produtos = this.db.table('dim_produto');
     const clientes = this.db.table('dim_cliente');
-    const params: Record<string, unknown> = { empresaId: auth.empresaId };
+    const params: Record<string, unknown> = {
+      empresaId: auth.empresaId,
+      analiseInicio: recorte.analiseInicio,
+    };
     const search = query.q?.trim();
     const data = query.data?.trim();
 
@@ -182,6 +203,7 @@ export class LancamentosService {
       LEFT JOIN ${clientes} c
         ON c.id_cliente = v.id_cliente AND c.id_empresa = v.id_empresa
       WHERE v.id_empresa = @empresaId
+        AND ${sqlDataVisivel('v.data_venda')}
         AND UPPER(COALESCE(v.status_venda, 'FECHADA')) <> 'CANCELADA'
         ${searchSql}
         ${dataSql}
@@ -220,6 +242,7 @@ export class LancamentosService {
 
   async calendarioVendas(auth: AuthContext, query: CalendarioVendasQueryDto) {
     assertAnalista(auth);
+    const recorte = await this.recorte(auth.empresaId);
     const mes =
       query.mes?.trim() || new Date().toISOString().slice(0, 7);
     const vendas = this.db.table('fato_venda');
@@ -235,12 +258,13 @@ export class LancamentosService {
         COALESCE(SUM(v.valor_total_informado), 0)::float AS faturamento
       FROM ${vendas} v
       WHERE v.id_empresa = @empresaId
+        AND ${sqlDataVisivel('v.data_venda')}
         AND UPPER(COALESCE(v.status_venda, 'FECHADA')) <> 'CANCELADA'
         AND to_char(v.data_venda, 'YYYY-MM') = @mes
       GROUP BY (v.data_venda)::date
       ORDER BY 1
     `,
-      { empresaId: auth.empresaId, mes },
+      { empresaId: auth.empresaId, analiseInicio: recorte.analiseInicio, mes },
     );
 
     return {
@@ -258,6 +282,13 @@ export class LancamentosService {
 
     const idVenda = `vnd_${randomUUID().replace(/-/g, '')}`;
     const dataVenda = dto.dataVenda ?? todayIsoDate();
+    await this.assertDataNoRecorte(auth.empresaId, dataVenda);
+    if (dto.dataPrevisaoRecebimento) {
+      await this.assertDataNoRecorte(
+        auth.empresaId,
+        dto.dataPrevisaoRecebimento,
+      );
+    }
     const agora = new Date().toISOString();
     const valorTotal = dto.itens.reduce(
       (acc, item) => acc + item.quantidade * item.valorUnitario,
@@ -481,6 +512,10 @@ export class LancamentosService {
       { empresaId: auth.empresaId, idVenda },
     );
     if (!venda) {
+      throw new NotFoundException('Venda não encontrada');
+    }
+    const recorte = await this.recorte(auth.empresaId);
+    if (!dataVisivel(this.asDateString(venda.data_venda), recorte.analiseInicio)) {
       throw new NotFoundException('Venda não encontrada');
     }
 
@@ -758,6 +793,13 @@ export class LancamentosService {
 
     const atual = await this.obterVenda(auth, idVenda);
     const dataVenda = dto.dataVenda ?? atual.dataVenda ?? todayIsoDate();
+    await this.assertDataNoRecorte(auth.empresaId, dataVenda);
+    if (dto.dataPrevisaoRecebimento) {
+      await this.assertDataNoRecorte(
+        auth.empresaId,
+        dto.dataPrevisaoRecebimento,
+      );
+    }
     const agora = new Date().toISOString();
     const valorTotal = dto.itens.reduce(
       (acc, item) => acc + item.quantidade * item.valorUnitario,
@@ -1048,6 +1090,19 @@ export class LancamentosService {
     if (!existe) {
       throw new NotFoundException('Venda não encontrada para esta empresa');
     }
+    const [dataRow] = await this.db.query<{ data_venda: string }>(
+      `
+      SELECT data_venda
+      FROM ${this.db.table('fato_venda')}
+      WHERE id_empresa = @empresaId AND id_venda = @idVenda
+      LIMIT 1
+    `,
+      { empresaId: auth.empresaId, idVenda },
+    );
+    const recorte = await this.recorte(auth.empresaId);
+    if (!dataVisivel(dataRow?.data_venda, recorte.analiseInicio)) {
+      throw new NotFoundException('Venda não encontrada para esta empresa');
+    }
 
     const vendas = this.db.table('fato_venda');
     const custos = this.db.table('fato_custos_operacionais');
@@ -1102,6 +1157,9 @@ export class LancamentosService {
   async criarCusto(auth: AuthContext, dto: CriarCustoDto) {
     this.assertOperador(auth);
     const dataCusto = dto.dataCusto ?? todayIsoDate();
+    if (!dto.associadoAVenda) {
+      await this.assertDataNoRecorte(auth.empresaId, dataCusto);
+    }
     const agora = new Date().toISOString();
 
     let mensagem = 'Custo incluído em estoque e gravado no analytics';
@@ -1114,6 +1172,10 @@ export class LancamentosService {
         dto.idVenda,
       );
       if (!venda) {
+        throw new NotFoundException('Venda não encontrada para esta empresa');
+      }
+      const recorteVenda = await this.recorte(auth.empresaId);
+      if (!dataVisivel(venda.data_venda, recorteVenda.analiseInicio)) {
         throw new NotFoundException('Venda não encontrada para esta empresa');
       }
       const cliente = venda.cliente?.trim() || 'cliente';
@@ -1167,6 +1229,7 @@ export class LancamentosService {
     query: ListarCustosEstoqueQueryDto,
   ) {
     this.assertOperador(auth);
+    const recorte = await this.recorte(auth.empresaId);
     const custos = this.db.table('fato_custos_operacionais');
     const vendas = this.db.table('fato_venda');
     const clientes = this.db.table('dim_cliente');
@@ -1181,6 +1244,7 @@ export class LancamentosService {
     const vinculo = query.vinculo ?? 'todos';
     const params: Record<string, unknown> = {
       empresaId: auth.empresaId,
+      analiseInicio: recorte.analiseInicio,
       mesInicio,
       mesFim,
     };
@@ -1240,6 +1304,7 @@ export class LancamentosService {
       WHERE c.id_empresa = @empresaId
         AND c.data_emissao_nf >= @mesInicio
         AND c.data_emissao_nf < @mesFim
+        AND ${sqlCustoVisivel('c', vendas)}
         ${vinculoSql}
         ${searchSql}
       ORDER BY c.data_emissao_nf DESC, c.criado_em DESC
@@ -1257,6 +1322,7 @@ export class LancamentosService {
   async obterCustoEstoque(auth: AuthContext, idCusto: string) {
     this.assertOperador(auth);
     const row = await this.buscarCustoEstoqueOuFalhar(auth.empresaId, idCusto);
+    await this.assertCustoVisivel(auth.empresaId, row);
     this.assertCustoAvulso(row);
     return this.mapCustoEstoqueDetalhe(row);
   }
@@ -1268,6 +1334,7 @@ export class LancamentosService {
   ) {
     this.assertOperador(auth);
     const row = await this.buscarCustoEstoqueOuFalhar(auth.empresaId, idCusto);
+    await this.assertCustoVisivel(auth.empresaId, row);
     this.assertCustoAvulso(row);
 
     const { quantidade, valorUnitario, valorTotal } = valoresDoGasto({
@@ -1290,6 +1357,9 @@ export class LancamentosService {
       idCustoCatalogo: parsed.idCustoCatalogo,
     });
     const dataCusto = dto.dataCusto?.trim() || undefined;
+    if (dataCusto && !row.id_venda) {
+      await this.assertDataNoRecorte(auth.empresaId, dataCusto);
+    }
 
     const agora = new Date().toISOString();
     const custos = this.db.table('fato_custos_operacionais');
@@ -1323,6 +1393,7 @@ export class LancamentosService {
   async excluirCustoEstoque(auth: AuthContext, idCusto: string) {
     this.assertOperador(auth);
     const row = await this.buscarCustoEstoqueOuFalhar(auth.empresaId, idCusto);
+    await this.assertCustoVisivel(auth.empresaId, row);
     this.assertCustoAvulso(row);
 
     const custos = this.db.table('fato_custos_operacionais');
@@ -1337,6 +1408,23 @@ export class LancamentosService {
         ? 'Custo removido da venda e da análise'
         : 'Custo de estoque excluído',
     };
+  }
+
+  private async assertCustoVisivel(
+    empresaId: string,
+    row: {
+      id_venda: string | null;
+      data_emissao_nf: string | null;
+      data_venda: string | null;
+    },
+  ) {
+    const { analiseInicio } = await this.recorte(empresaId);
+    const visivel = row.id_venda
+      ? dataVisivel(row.data_venda, analiseInicio)
+      : dataVisivel(row.data_emissao_nf, analiseInicio);
+    if (!visivel) {
+      throw new NotFoundException('Custo não encontrado');
+    }
   }
 
   private assertCustoAvulso(row: { id_venda_item: string | null }) {

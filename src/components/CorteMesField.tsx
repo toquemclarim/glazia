@@ -7,9 +7,9 @@ const OPCOES: { id: CorteEscolha; titulo: string; detalhe: string }[] = [
     detalhe: 'Calendário comum, de 1 a 30 ou 31.',
   },
   {
-    id: '10',
-    titulo: 'Do dia 10 ao dia 9',
-    detalhe: 'O mês fecha no dia 9 do mês seguinte.',
+    id: '11',
+    titulo: 'Do dia 11 ao dia 10',
+    detalhe: 'O mês fecha no dia 10 do mês seguinte.',
   },
   {
     id: '15',

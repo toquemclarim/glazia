@@ -23,6 +23,7 @@ import { AiChat } from './AiChat'
 import { AppVersion } from './AppVersion'
 import { BrandLogo } from './BrandLogo'
 import { GuidedTour } from './GuidedTour'
+import { SaldoInicialPopup } from './SaldoInicialPopup'
 import { TrialBanner } from './TrialBanner'
 
 const TITLES: Record<string, string> = {
@@ -226,6 +227,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <main className="page-content">{children}</main>
       </div>
       <GuidedTour />
+      <SaldoInicialPopup />
       {podeAnalisar && <AiChat />}
     </div>
   )

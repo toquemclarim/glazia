@@ -15,6 +15,7 @@ import {
   signupApi,
   type SignupPayload,
 } from '../services/api'
+import { limparAdiamentoSaldoInicial } from '../components/SaldoInicialPopup'
 import {
   entitlementsFor,
   type PlanEntitlements,
@@ -146,6 +147,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(() => {
+    limparAdiamentoSaldoInicial()
     setAccessToken(null)
     setUsuario(null)
     setError(null)

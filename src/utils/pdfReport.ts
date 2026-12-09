@@ -1,5 +1,6 @@
 import type { jsPDF } from 'jspdf'
 import type { PainelSocios } from '../types'
+import { caixaExibidoPositivo, temPosicaoCaixa, valorCaixaExibido } from './caixaPosicao'
 import { formatCurrency } from './format'
 import { rotuloComPeriodo } from './periodo'
 
@@ -869,13 +870,13 @@ export async function gerarRelatorioPdf(
     },
     {
       label: 'Margem contrib.',
-      value: pct(resultado.margemPercentual),
-      tone: resultado.margemPercentual >= 30 ? 'ok' : 'neutral',
+      value: pct(resultado.margemPercentual * 100),
+      tone: resultado.margemPercentual >= 0.3 ? 'ok' : 'neutral',
     },
     {
-      label: 'Caixa realizado',
-      value: money(fluxoCaixa?.saldoRealizado ?? 0),
-      tone: (fluxoCaixa?.saldoRealizado ?? 0) >= 0 ? 'ok' : 'bad',
+      label: temPosicaoCaixa(fluxoCaixa) ? 'Posição de caixa' : 'Caixa realizado',
+      value: money(valorCaixaExibido(fluxoCaixa)),
+      tone: valorCaixaExibido(fluxoCaixa) >= 0 ? 'ok' : 'bad',
     },
   ])
 
@@ -910,15 +911,21 @@ export async function gerarRelatorioPdf(
     },
     {
       title: 'Fluxo de caixa',
-      status: fluxoCaixa?.caixaPositivoRealizado
+      status: caixaExibidoPositivo(fluxoCaixa)
         ? 'Caixa no azul'
         : fluxoCaixa?.caixaPositivoPrevisto
           ? 'Previsto positivo'
           : 'Caixa apertado',
-      ok: Boolean(
-        fluxoCaixa?.caixaPositivoRealizado ?? fluxoCaixa?.caixaPositivoPrevisto,
-      ),
+      ok: caixaExibidoPositivo(fluxoCaixa),
       rows: [
+        ...(temPosicaoCaixa(fluxoCaixa)
+          ? [
+              {
+                k: 'Saldo no início do mês',
+                v: money(fluxoCaixa?.saldoInicioMes ?? 0),
+              },
+            ]
+          : []),
         {
           k: 'Entradas previstas',
           v: money(fluxoCaixa?.entradasPrevistas ?? 0),
@@ -929,8 +936,12 @@ export async function gerarRelatorioPdf(
         },
         { k: 'Saídas pagas', v: money(fluxoCaixa?.saidasPagas ?? 0) },
         {
-          k: 'Saldo realizado',
-          v: money(fluxoCaixa?.saldoRealizado ?? 0),
+          k: temPosicaoCaixa(fluxoCaixa) ? 'Posição de caixa' : 'Saldo realizado',
+          v: money(
+            temPosicaoCaixa(fluxoCaixa)
+              ? valorCaixaExibido(fluxoCaixa)
+              : (fluxoCaixa?.saldoRealizado ?? 0),
+          ),
         },
       ],
     },
@@ -954,15 +965,15 @@ export async function gerarRelatorioPdf(
     y,
     'Faturamento × meta confortável',
     resultado.faturamento,
-    projecao.metaConfortavelFaturamento,
-    projecao.cobreCustosFixos ? 'Cobre os fixos' : 'Ainda não cobre os fixos',
+    visaoMes?.metaFaturamento ?? null,
+    visaoMes?.cobreCustosFixos ? 'Cobre os fixos' : 'Ainda não cobre os fixos',
   )
   y = drawProgressRow(
     doc,
     y,
     'Faturamento × ponto de equilíbrio',
     resultado.faturamento,
-    projecao.pontoEquilibrioFaturamento,
+    visaoMes?.pontoEquilibrio ?? null,
     'Mínimo para zerar o mês',
   )
 
@@ -1137,19 +1148,19 @@ export async function gerarRelatorioPdf(
     'O que pesa todo mês na vidraçaria',
   )
   const fixos = (
-    custosFixos.vigentes?.length
-      ? custosFixos.vigentes.map((v) => ({
-          nome: v.descricao,
-          venc: '—',
-          valor: v.valorMensal,
-          status: 'Vigente',
-        }))
-      : custosFixos.itens.map((i) => ({
+    custosFixos.itens.length
+      ? custosFixos.itens.map((i) => ({
           nome:
             [i.categoria, i.subcategoria].filter(Boolean).join(' / ') || 'Custo',
           venc: i.dataVencimento?.split('-').reverse().join('/') ?? '—',
           valor: i.valorPrevisto,
           status: i.status,
+        }))
+      : (custosFixos.vigentes ?? []).map((v) => ({
+          nome: v.descricao,
+          venc: '—',
+          valor: v.valorMensal,
+          status: 'Vigente',
         }))
   ).slice(0, 14)
 
@@ -1173,7 +1184,7 @@ export async function gerarRelatorioPdf(
     `Conferir contas a receber em aberto (${money(contasAReceber?.totalEmAberto ?? 0)}) e marcar Recebido quando o cliente pagar.`,
     `Validar se o faturamento cobre os fixos: ${projecao.cobreCustosFixos ? 'sim' : 'ainda não'} (sobra/falta ${money(projecao.sobraOuFalta)}).`,
     'Empurrar a linha/produto mais rentável e revisar o item com pior lucro antes de fechar orçamentos.',
-    `Meta confortável: ${projecao.metaConfortavelFaturamento == null ? '—' : money(projecao.metaConfortavelFaturamento)} · equilíbrio: ${projecao.pontoEquilibrioFaturamento == null ? '—' : money(projecao.pontoEquilibrioFaturamento)}.`,
+    `Meta confortável: ${visaoMes?.metaFaturamento == null ? '—' : money(visaoMes.metaFaturamento)} · equilíbrio: ${visaoMes?.pontoEquilibrio == null ? '—' : money(visaoMes.pontoEquilibrio)}.`,
   ]
 
   y = ensureSpace(doc, y, 48, ctxP3)

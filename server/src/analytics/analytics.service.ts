@@ -9,9 +9,15 @@ import { DatabaseService } from '../database/database.service';
 import { parseObservacaoCusto } from '../lancamentos/custo-observacao';
 import {
   carregarDiaInicioPeriodo,
+  carregarRecorteAnalise,
   mesAtualComercial,
   nextMonth,
   periodoDoMes,
+  periodoVisivel,
+  sqlCustoVisivel,
+  sqlDataVisivel,
+  sqlFluxoVisivel,
+  dataVisivel,
   type PeriodoMes,
 } from '../periodo/periodo';
 
@@ -79,10 +85,11 @@ export class AnalyticsService {
       diaInicio,
     );
     const mes = periodo.mes;
+    const recorte = await carregarRecorteAnalise(this.db, empresaId);
     const itens = this.db.table('fato_venda_item');
     const vendas = this.db.table('fato_venda');
     const custos = this.db.table('fato_custos_operacionais');
-    const cadastro = this.db.table('cad_despesa_fixa');
+    const fluxo = this.db.table('fato_fluxo_caixa');
 
     const sql = `
       WITH receita AS (
@@ -93,30 +100,33 @@ export class AnalyticsService {
          AND v.id_empresa = i.id_empresa
         WHERE i.id_empresa = @empresaId
           AND i.data_venda >= @mesInicio AND i.data_venda < @mesFim
+          AND ${sqlDataVisivel('v.data_venda')}
           AND UPPER(COALESCE(v.status_venda, 'FECHADA')) <> 'CANCELADA'
       ),
       custo_variavel AS (
         SELECT
-          COALESCE(SUM(valor_total_custo), 0) AS valor,
-          COALESCE(SUM(valor_total_custo) FILTER (WHERE id_venda IS NOT NULL), 0) AS valor_venda,
-          COALESCE(SUM(valor_total_custo) FILTER (WHERE id_venda IS NULL), 0) AS valor_estoque
-        FROM ${custos}
-        WHERE id_empresa = @empresaId
-          AND data_emissao_nf >= @mesInicio AND data_emissao_nf < @mesFim
+          COALESCE(SUM(c.valor_total_custo), 0) AS valor,
+          COALESCE(SUM(c.valor_total_custo) FILTER (WHERE c.id_venda IS NOT NULL), 0) AS valor_venda,
+          COALESCE(SUM(c.valor_total_custo) FILTER (WHERE c.id_venda IS NULL), 0) AS valor_estoque
+        FROM ${custos} c
+        WHERE c.id_empresa = @empresaId
+          AND c.data_emissao_nf >= @mesInicio AND c.data_emissao_nf < @mesFim
+          AND ${sqlCustoVisivel('c', vendas)}
       ),
       /*
-       * Competência, não caixa: o custo fixo pertence a todo mês em que a
-       * despesa está vigente, mesmo que a parcela vença em outro mês ou que
-       * o cadastro tenha nascido depois do dia de vencimento. Mesma fonte da
-       * tela de Custos fixos, para os dois números nunca divergirem.
+       * Competência do período comercial: o valor é o da parcela gravada
+       * na época (valor_previsto). Alterar ou desativar o cadastro não
+       * reescreve vencimento que já passou.
        */
       custo_fixo AS (
-        SELECT COALESCE(SUM(d.valor_mensal), 0) AS valor
-        FROM ${cadastro} d
-        WHERE d.id_empresa = @empresaId
-          AND COALESCE(d.ativo, TRUE) = TRUE
-          AND d.data_inicio < @mesFim
-          AND (d.data_fim IS NULL OR d.data_fim >= @mesInicio)
+        SELECT COALESCE(SUM(f.valor_previsto), 0) AS valor
+        FROM ${fluxo} f
+        WHERE f.id_empresa = @empresaId
+          AND f.id_despesa_fixa IS NOT NULL
+          AND UPPER(f.status_financeiro) <> 'CANCELADO'
+          AND f.data_vencimento >= @mesInicio
+          AND f.data_vencimento < @mesFim
+          AND ${sqlFluxoVisivel('f', vendas)}
       )
       SELECT
         receita.valor AS faturamento,
@@ -141,6 +151,7 @@ export class AnalyticsService {
       margem_percentual: number | null;
     }>(sql, {
       empresaId,
+      analiseInicio: recorte.analiseInicio,
       mesInicio: periodo.mesInicio,
       mesFim: periodo.mesFim,
     });
@@ -176,6 +187,7 @@ export class AnalyticsService {
     periodo: PeriodoMes,
   ) {
     const custos = this.db.table('fato_custos_operacionais');
+    const recorte = await carregarRecorteAnalise(this.db, empresaId);
     const range = periodo;
     const rows = await this.db.query<{
       id_custo: string;
@@ -196,10 +208,11 @@ export class AnalyticsService {
         AND id_venda IS NULL
         AND data_emissao_nf >= @mesInicio
         AND data_emissao_nf < @mesFim
+        AND ${sqlDataVisivel('data_emissao_nf')}
       ORDER BY data_emissao_nf DESC, criado_em DESC
       LIMIT 50
     `,
-      { empresaId, ...range },
+      { empresaId, analiseInicio: recorte.analiseInicio, ...range },
     );
 
     return rows.map((r) => {
@@ -239,19 +252,21 @@ export class AnalyticsService {
       diaInicio,
     );
     const mes = periodo.mes;
+    const recorte = await carregarRecorteAnalise(this.db, empresaId);
     const itens = this.db.table('fato_venda_item');
     const vendas = this.db.table('fato_venda');
     const custos = this.db.table('fato_custos_operacionais');
     const produtos = this.db.table('dim_produto');
 
     const sql = `
-      WITH receita AS (
+      WITH itens_periodo AS (
         SELECT
+          i.id_venda_item,
+          i.id_venda,
           COALESCE(p.nome_produto, i.id_produto) AS produto,
           i.linha_produto AS linha,
-          SUM(i.valor_total_item) AS receita,
-          SUM(i.quantidade) AS quantidade,
-          COUNT(DISTINCT i.id_venda) AS qtd_vendas
+          i.valor_total_item AS receita,
+          i.quantidade
         FROM ${itens} i
         INNER JOIN ${vendas} v
           ON v.id_venda = i.id_venda
@@ -261,36 +276,52 @@ export class AnalyticsService {
          AND (p.id_empresa IS NULL OR p.id_empresa = i.id_empresa)
         WHERE i.id_empresa = @empresaId
           AND i.data_venda >= @mesInicio AND i.data_venda < @mesFim
+          AND ${sqlDataVisivel('v.data_venda')}
           AND UPPER(COALESCE(v.status_venda, 'FECHADA')) <> 'CANCELADA'
-        GROUP BY COALESCE(p.nome_produto, i.id_produto), i.linha_produto
       ),
-      custo AS (
-        SELECT
-          COALESCE(p.nome_produto, c.id_produto_consumido, c.tipo_custo, 'Custo') AS produto,
-          COALESCE(c.linha_produto, p.linha_produto, 'Sem linha') AS linha,
-          SUM(c.valor_total_custo) AS custo
+      custo_item AS (
+        SELECT c.id_venda_item, SUM(c.valor_total_custo) AS custo
         FROM ${custos} c
-        LEFT JOIN ${produtos} p
-          ON p.id_produto = c.id_produto_consumido
-         AND (p.id_empresa IS NULL OR p.id_empresa = c.id_empresa)
         WHERE c.id_empresa = @empresaId
-          AND c.data_emissao_nf >= @mesInicio AND c.data_emissao_nf < @mesFim
-        GROUP BY
-          COALESCE(p.nome_produto, c.id_produto_consumido, c.tipo_custo, 'Custo'),
-          COALESCE(c.linha_produto, p.linha_produto, 'Sem linha')
+          AND c.id_venda_item IS NOT NULL
+        GROUP BY c.id_venda_item
+      ),
+      custo_avulso AS (
+        SELECT c.id_venda, SUM(c.valor_total_custo) AS custo
+        FROM ${custos} c
+        WHERE c.id_empresa = @empresaId
+          AND c.id_venda IS NOT NULL
+          AND c.id_venda_item IS NULL
+        GROUP BY c.id_venda
+      ),
+      base AS (
+        SELECT
+          i.produto,
+          i.linha,
+          i.id_venda,
+          i.receita,
+          i.quantidade,
+          COALESCE(ci.custo, 0) + COALESCE(
+            ca.custo * i.receita / NULLIF(
+              SUM(i.receita) OVER (PARTITION BY i.id_venda),
+              0
+            ),
+            0
+          ) AS custo
+        FROM itens_periodo i
+        LEFT JOIN custo_item ci ON ci.id_venda_item = i.id_venda_item
+        LEFT JOIN custo_avulso ca ON ca.id_venda = i.id_venda
       )
       SELECT
-        COALESCE(r.produto, c.produto) AS produto,
-        COALESCE(r.linha, c.linha) AS linha,
-        COALESCE(r.receita, 0) AS receita,
-        COALESCE(c.custo, 0) AS custo,
-        COALESCE(r.receita, 0) - COALESCE(c.custo, 0) AS lucro,
-        COALESCE(r.quantidade, 0) AS quantidade,
-        COALESCE(r.qtd_vendas, 0) AS qtd_vendas
-      FROM receita r
-      FULL OUTER JOIN custo c
-        ON c.produto = r.produto
-       AND c.linha = r.linha
+        produto,
+        linha,
+        SUM(receita) AS receita,
+        SUM(custo) AS custo,
+        SUM(receita) - SUM(custo) AS lucro,
+        SUM(quantidade) AS quantidade,
+        COUNT(DISTINCT id_venda) AS qtd_vendas
+      FROM base
+      GROUP BY produto, linha
       ORDER BY lucro DESC
     `;
 
@@ -304,6 +335,7 @@ export class AnalyticsService {
       qtd_vendas: number;
     }>(sql, {
       empresaId,
+      analiseInicio: recorte.analiseInicio,
       mesInicio: periodo.mesInicio,
       mesFim: periodo.mesFim,
     });
@@ -357,7 +389,12 @@ export class AnalyticsService {
     const { mixPorTipo, mixPorSlot } = await this.mixCoresVenda(
       empresaId,
       periodo,
+      recorte.analiseInicio,
     );
+
+    const comReceita = porProduto
+      .filter((item) => item.receita > 0)
+      .sort((a, b) => b.lucro - a.lucro);
 
     return {
       mes,
@@ -366,21 +403,26 @@ export class AnalyticsService {
       porCliente,
       mixPorTipo,
       mixPorSlot,
-      maisRentavel: porProduto[0] ?? null,
-      menosRentavel: porProduto.length
-        ? porProduto[porProduto.length - 1]
+      maisRentavel: comReceita[0] ?? null,
+      menosRentavel: comReceita.length
+        ? comReceita[comReceita.length - 1]
         : null,
     };
   }
 
   /** Mix de cores informadas (NULL não entra no recorte do slot). */
-  private async mixCoresVenda(empresaId: string, periodo: PeriodoMes) {
+  private async mixCoresVenda(
+    empresaId: string,
+    periodo: PeriodoMes,
+    analiseInicio: string | null,
+  ) {
     const itens = this.db.table('fato_venda_item');
     const vendas = this.db.table('fato_venda');
     const range = periodo;
     const filtro = `
       i.id_empresa = @empresaId
       AND i.data_venda >= @mesInicio AND i.data_venda < @mesFim
+      AND ${sqlDataVisivel('v.data_venda')}
       AND UPPER(COALESCE(v.status_venda, 'FECHADA')) <> 'CANCELADA'
     `;
 
@@ -403,43 +445,40 @@ export class AnalyticsService {
       GROUP BY i.tipo_cor_principal
       ORDER BY receita DESC
     `,
-      { empresaId, ...range },
+      { empresaId, analiseInicio, ...range },
     );
 
     const slots = await this.db.query<{
       slot: string;
       cor: string;
-      receita: number;
       quantidade: number;
       qtd_itens: number;
     }>(
       `
-      SELECT slot, cor, SUM(receita) AS receita, SUM(quantidade) AS quantidade,
-             COUNT(*)::int AS qtd_itens
+      SELECT slot, cor, SUM(quantidade) AS quantidade, COUNT(*)::int AS qtd_itens
       FROM (
-        SELECT 'PERFIL'::text AS slot, i.cor_perfil AS cor,
-               i.valor_total_item AS receita, i.quantidade
+        SELECT 'PERFIL'::text AS slot, i.cor_perfil AS cor, i.quantidade
         FROM ${itens} i
         INNER JOIN ${vendas} v
           ON v.id_venda = i.id_venda AND v.id_empresa = i.id_empresa
         WHERE ${filtro} AND i.cor_perfil IS NOT NULL
         UNION ALL
-        SELECT 'VIDRO', i.cor_vidro, i.valor_total_item, i.quantidade
+        SELECT 'VIDRO', i.cor_vidro, i.quantidade
         FROM ${itens} i
         INNER JOIN ${vendas} v
           ON v.id_venda = i.id_venda AND v.id_empresa = i.id_empresa
         WHERE ${filtro} AND i.cor_vidro IS NOT NULL
         UNION ALL
-        SELECT 'ACESSORIO', i.cor_acessorio, i.valor_total_item, i.quantidade
+        SELECT 'ACESSORIO', i.cor_acessorio, i.quantidade
         FROM ${itens} i
         INNER JOIN ${vendas} v
           ON v.id_venda = i.id_venda AND v.id_empresa = i.id_empresa
         WHERE ${filtro} AND i.cor_acessorio IS NOT NULL
       ) x
       GROUP BY slot, cor
-      ORDER BY slot, receita DESC
+      ORDER BY slot, qtd_itens DESC
     `,
-      { empresaId, ...range },
+      { empresaId, analiseInicio, ...range },
     );
 
     return {
@@ -452,7 +491,7 @@ export class AnalyticsService {
       mixPorSlot: slots.map((r) => ({
         slot: r.slot as 'PERFIL' | 'VIDRO' | 'ACESSORIO',
         cor: r.cor,
-        receita: Number(r.receita),
+        receita: 0,
         quantidade: Number(r.quantidade),
         qtdItens: Number(r.qtd_itens),
       })),
@@ -471,6 +510,7 @@ export class AnalyticsService {
       diaInicio,
     );
     const mes = periodo.mes;
+    const recorte = await carregarRecorteAnalise(this.db, empresaId);
     const itens = this.db.table('fato_venda_item');
     const vendas = this.db.table('fato_venda');
     const clientes = this.db.table('dim_cliente');
@@ -498,6 +538,7 @@ export class AnalyticsService {
           ON c.id_cliente = v.id_cliente AND c.id_empresa = v.id_empresa
         WHERE i.id_empresa = @empresaId
           AND i.data_venda >= @mesInicio AND i.data_venda < @mesFim
+          AND ${sqlDataVisivel('v.data_venda')}
           AND UPPER(COALESCE(v.status_venda, 'FECHADA')) <> 'CANCELADA'
         GROUP BY v.id_cliente, COALESCE(NULLIF(TRIM(c.nome), ''), 'Cliente')
       ),
@@ -511,6 +552,7 @@ export class AnalyticsService {
         WHERE co.id_empresa = @empresaId
           AND co.id_venda IS NOT NULL
           AND v.data_venda >= @mesInicio AND v.data_venda < @mesFim
+          AND ${sqlDataVisivel('v.data_venda')}
           AND UPPER(COALESCE(v.status_venda, 'FECHADA')) <> 'CANCELADA'
         GROUP BY v.id_cliente
       )
@@ -528,6 +570,7 @@ export class AnalyticsService {
     `,
       {
         empresaId,
+        analiseInicio: recorte.analiseInicio,
         mesInicio: periodo.mesInicio,
         mesFim: periodo.mesFim,
       },
@@ -556,6 +599,7 @@ export class AnalyticsService {
       diaInicio,
     );
     const mes = periodo.mes;
+    const recorte = await carregarRecorteAnalise(this.db, empresaId);
     const itens = this.db.table('fato_venda_item');
     const vendas = this.db.table('fato_venda');
     const produtos = this.db.table('dim_produto');
@@ -574,6 +618,7 @@ export class AnalyticsService {
       JOIN ${produtos} p ON p.id_produto = i.id_produto
       WHERE i.id_empresa = @empresaId
         AND i.data_venda >= @mesInicio AND i.data_venda < @mesFim
+        AND ${sqlDataVisivel('v.data_venda')}
         AND UPPER(COALESCE(v.status_venda, 'FECHADA')) <> 'CANCELADA'
         AND LOWER(p.nome_produto) LIKE '%' || LOWER(@produto) || '%'
       GROUP BY p.nome_produto, i.linha_produto
@@ -588,6 +633,7 @@ export class AnalyticsService {
       faturamento: number;
     }>(sql, {
       empresaId,
+      analiseInicio: recorte.analiseInicio,
       produto,
       mesInicio: periodo.mesInicio,
       mesFim: periodo.mesFim,
@@ -622,6 +668,7 @@ export class AnalyticsService {
       diaInicio,
     );
     const mes = periodo.mes;
+    const recorte = await carregarRecorteAnalise(this.db, empresaId);
     const cadastro = this.db.table('cad_despesa_fixa');
     const plano = this.db.table('dim_plano_contas');
     const fluxo = this.db.table('fato_fluxo_caixa');
@@ -659,13 +706,11 @@ export class AnalyticsService {
         f.descricao,
         f.id_despesa_fixa
       FROM ${fluxo} f
-      JOIN ${plano} p ON p.id_conta = f.id_plano_contas
+      LEFT JOIN ${plano} p ON p.id_conta = f.id_plano_contas
       WHERE f.id_empresa = @empresaId
+        AND f.id_despesa_fixa IS NOT NULL
         AND f.data_vencimento >= @mesInicio AND f.data_vencimento < @mesFim
-        AND (
-          UPPER(p.tipo_conta) = 'DESPESA FIXA'
-          OR f.id_despesa_fixa IS NOT NULL
-        )
+        AND ${sqlFluxoVisivel('f', this.db.table('fato_venda'))}
         AND UPPER(f.status_financeiro) <> 'CANCELADO'
       ORDER BY f.data_vencimento
     `;
@@ -695,7 +740,11 @@ export class AnalyticsService {
         tipo_movimentacao: string;
         descricao: string | null;
         id_despesa_fixa: string | null;
-      }>(sqlFluxo, { empresaId, ...range }),
+      }>(sqlFluxo, {
+        empresaId,
+        analiseInicio: recorte.analiseInicio,
+        ...range,
+      }),
     ]);
 
     const vigentes = cadastros.map((row) => ({
@@ -724,14 +773,16 @@ export class AnalyticsService {
       tipo: row.tipo_movimentacao,
     }));
 
+    const totalParcelas = itens.reduce(
+      (sum, item) => sum + item.valorPrevisto,
+      0,
+    );
+
     return {
       mes,
       vigentes,
-      totalMensalVigente: vigentes.reduce(
-        (sum, item) => sum + item.valorMensal,
-        0,
-      ),
-      totalPrevisto: itens.reduce((sum, item) => sum + item.valorPrevisto, 0),
+      totalMensalVigente: totalParcelas,
+      totalPrevisto: totalParcelas,
       itens,
     };
   }
@@ -748,8 +799,10 @@ export class AnalyticsService {
       diaInicio,
     );
     const mes = periodo.mes;
+    const recorte = await carregarRecorteAnalise(this.db, empresaId);
     const fluxo = this.db.table('fato_fluxo_caixa');
     const plano = this.db.table('dim_plano_contas');
+    const vendas = this.db.table('fato_venda');
 
     const sql = `
       SELECT
@@ -766,6 +819,7 @@ export class AnalyticsService {
       JOIN ${plano} p ON p.id_conta = f.id_plano_contas
       WHERE f.id_empresa = @empresaId
         AND f.data_vencimento >= @mesInicio AND f.data_vencimento < @mesFim
+        AND ${sqlFluxoVisivel('f', vendas)}
         AND UPPER(f.status_financeiro) IN ('PREVISTO', 'PENDENTE', 'ABERTO', 'VENCIDO')
       ORDER BY f.data_vencimento
     `;
@@ -782,6 +836,7 @@ export class AnalyticsService {
       subcategoria: string | null;
     }>(sql, {
       empresaId,
+      analiseInicio: recorte.analiseInicio,
       mesInicio: periodo.mesInicio,
       mesFim: periodo.mesFim,
     });
@@ -810,6 +865,8 @@ export class AnalyticsService {
     const plano = this.db.table('dim_plano_contas');
     const dias = Math.min(Math.max(Number(horizonteDias) || 45, 1), 90);
     const hoje = new Date().toISOString().slice(0, 10);
+    const recorte = await carregarRecorteAnalise(this.db, empresaId);
+    const vendas = this.db.table('fato_venda');
 
     const rows = await this.db.query<{
       id_transacao: string;
@@ -836,6 +893,7 @@ export class AnalyticsService {
       FROM ${fluxo} f
       JOIN ${plano} p ON p.id_conta = f.id_plano_contas
       WHERE f.id_empresa = @empresaId
+        AND ${sqlFluxoVisivel('f', vendas)}
         AND UPPER(f.tipo_movimentacao) IN ('SAIDA', 'DESPESA', 'PAGAMENTO')
         AND UPPER(f.status_financeiro) IN ('PREVISTO', 'PENDENTE', 'ABERTO', 'VENCIDO')
         AND (
@@ -847,7 +905,7 @@ export class AnalyticsService {
         )
       ORDER BY f.data_vencimento ASC, f.valor_previsto DESC
     `,
-      { empresaId, dias },
+      { empresaId, dias, analiseInicio: recorte.analiseInicio },
     );
 
     const itens = rows.map((row) => {
@@ -896,6 +954,7 @@ export class AnalyticsService {
       diaInicio,
     );
     const mes = periodo.mes;
+    const recorte = await carregarRecorteAnalise(this.db, empresaId);
     const fluxo = this.db.table('fato_fluxo_caixa');
     const vendas = this.db.table('fato_venda');
     const clientes = this.db.table('dim_cliente');
@@ -932,6 +991,7 @@ export class AnalyticsService {
       WHERE f.id_empresa = @empresaId
         AND UPPER(f.tipo_movimentacao) IN ('ENTRADA', 'RECEITA', 'RECEBIMENTO')
         AND UPPER(f.status_financeiro) <> 'CANCELADO'
+        AND ${sqlFluxoVisivel('f', vendas)}
         AND (
           (f.data_vencimento >= @mesInicio AND f.data_vencimento < @mesFim)
           OR (f.data_pagamento >= @mesInicio AND f.data_pagamento < @mesFim)
@@ -943,6 +1003,7 @@ export class AnalyticsService {
     `,
       {
         empresaId,
+        analiseInicio: recorte.analiseInicio,
         mesInicio: periodo.mesInicio,
         mesFim: periodo.mesFim,
       },
@@ -1004,7 +1065,9 @@ export class AnalyticsService {
       diaInicio,
     );
     const mes = periodo.mes;
+    const recorte = await carregarRecorteAnalise(this.db, empresaId);
     const fluxo = this.db.table('fato_fluxo_caixa');
+    const vendas = this.db.table('fato_venda');
     const range = periodo;
 
     const [row] = await this.db.query<{
@@ -1047,16 +1110,88 @@ export class AnalyticsService {
             THEN COALESCE(valor_realizado, valor_previsto) ELSE 0
           END
         ), 0) AS saidas_pagas
-      FROM ${fluxo}
-      WHERE id_empresa = @empresaId
+      FROM ${fluxo} f
+      WHERE f.id_empresa = @empresaId
+        AND ${sqlFluxoVisivel('f', vendas)}
     `,
-      { empresaId, ...range },
+      { empresaId, analiseInicio: recorte.analiseInicio, ...range },
     );
 
     const entradasPrevistas = Number(row?.entradas_previstas ?? 0);
     const entradasRecebidas = Number(row?.entradas_recebidas ?? 0);
     const saidasPrevistas = Number(row?.saidas_previstas ?? 0);
     const saidasPagas = Number(row?.saidas_pagas ?? 0);
+
+    let saldoInicioMes: number | null = null;
+    let posicaoCaixa: number | null = null;
+    if (
+      recorte.saldoCaixaInicial != null &&
+      recorte.analiseInicio &&
+      periodoVisivel(periodo, recorte.analiseInicio)
+    ) {
+      const [acum] = await this.db.query<{
+        entradas_fim: number;
+        saidas_fim: number;
+        entradas_ini: number;
+        saidas_ini: number;
+      }>(
+        `
+        SELECT
+          COALESCE(SUM(
+            CASE
+              WHEN UPPER(f.tipo_movimentacao) IN ('ENTRADA', 'RECEITA', 'RECEBIMENTO')
+               AND f.data_pagamento >= @analiseInicio::date
+               AND f.data_pagamento < @mesFim
+               AND UPPER(f.status_financeiro) IN ('RECEBIDO', 'REALIZADO', 'PAGO')
+              THEN COALESCE(f.valor_realizado, f.valor_previsto) ELSE 0
+            END
+          ), 0) AS entradas_fim,
+          COALESCE(SUM(
+            CASE
+              WHEN UPPER(f.tipo_movimentacao) IN ('SAIDA', 'DESPESA', 'PAGAMENTO')
+               AND f.data_pagamento >= @analiseInicio::date
+               AND f.data_pagamento < @mesFim
+               AND UPPER(f.status_financeiro) IN ('PAGO', 'REALIZADO', 'RECEBIDO')
+              THEN COALESCE(f.valor_realizado, f.valor_previsto) ELSE 0
+            END
+          ), 0) AS saidas_fim,
+          COALESCE(SUM(
+            CASE
+              WHEN UPPER(f.tipo_movimentacao) IN ('ENTRADA', 'RECEITA', 'RECEBIMENTO')
+               AND f.data_pagamento >= @analiseInicio::date
+               AND f.data_pagamento < @mesInicio
+               AND UPPER(f.status_financeiro) IN ('RECEBIDO', 'REALIZADO', 'PAGO')
+              THEN COALESCE(f.valor_realizado, f.valor_previsto) ELSE 0
+            END
+          ), 0) AS entradas_ini,
+          COALESCE(SUM(
+            CASE
+              WHEN UPPER(f.tipo_movimentacao) IN ('SAIDA', 'DESPESA', 'PAGAMENTO')
+               AND f.data_pagamento >= @analiseInicio::date
+               AND f.data_pagamento < @mesInicio
+               AND UPPER(f.status_financeiro) IN ('PAGO', 'REALIZADO', 'RECEBIDO')
+              THEN COALESCE(f.valor_realizado, f.valor_previsto) ELSE 0
+            END
+          ), 0) AS saidas_ini
+        FROM ${fluxo} f
+        WHERE f.id_empresa = @empresaId
+          AND ${sqlFluxoVisivel('f', vendas)}
+      `,
+        {
+          empresaId,
+          analiseInicio: recorte.analiseInicio,
+          mesInicio: periodo.mesInicio,
+          mesFim: periodo.mesFim,
+        },
+      );
+      const saldo = recorte.saldoCaixaInicial;
+      posicaoCaixa = roundMoney(
+        saldo + Number(acum?.entradas_fim ?? 0) - Number(acum?.saidas_fim ?? 0),
+      );
+      saldoInicioMes = roundMoney(
+        saldo + Number(acum?.entradas_ini ?? 0) - Number(acum?.saidas_ini ?? 0),
+      );
+    }
 
     return {
       mes,
@@ -1068,6 +1203,10 @@ export class AnalyticsService {
       saldoRealizado: entradasRecebidas - saidasPagas,
       caixaPositivoPrevisto: entradasPrevistas - saidasPrevistas >= 0,
       caixaPositivoRealizado: entradasRecebidas - saidasPagas >= 0,
+      analiseInicio: recorte.analiseInicio,
+      saldoCaixaInicial: recorte.saldoCaixaInicial,
+      saldoInicioMes,
+      posicaoCaixa,
     };
   }
 
@@ -1094,6 +1233,7 @@ export class AnalyticsService {
       id_plano_contas: string | null;
       id_projeto: string | null;
       origem: string | null;
+      data_venda: string | null;
       cliente: string | null;
     }>(
       `
@@ -1101,6 +1241,7 @@ export class AnalyticsService {
         f.id_transacao, f.tipo_movimentacao, f.status_financeiro,
         f.valor_previsto, f.data_vencimento, f.data_competencia,
         f.descricao, f.id_venda, f.id_plano_contas, f.id_projeto, f.origem,
+        v.data_venda,
         c.nome AS cliente
       FROM ${fluxo} f
       LEFT JOIN ${vendas} v
@@ -1114,6 +1255,16 @@ export class AnalyticsService {
     );
 
     if (!parcela) throw new NotFoundException('Conta a receber não encontrada');
+
+    const recorte = await carregarRecorteAnalise(this.db, auth.empresaId);
+    const vendaVisivel = dataVisivel(parcela.data_venda, recorte.analiseInicio);
+    const vencimentoVisivel = dataVisivel(
+      parcela.data_vencimento,
+      recorte.analiseInicio,
+    );
+    if (!vencimentoVisivel || (parcela.id_venda && !vendaVisivel)) {
+      throw new NotFoundException('Conta a receber não encontrada');
+    }
 
     const tipo = (parcela.tipo_movimentacao ?? '').toUpperCase();
     if (!['ENTRADA', 'RECEITA', 'RECEBIMENTO'].includes(tipo)) {
@@ -1242,20 +1393,24 @@ export class AnalyticsService {
     );
 
     const fluxo = this.db.table('fato_fluxo_caixa');
+    const vendas = this.db.table('fato_venda');
+    const recorte = await carregarRecorteAnalise(this.db, empresaId);
 
     const sqlEntradas = `
-      SELECT COALESCE(SUM(valor_previsto), 0) AS entradas_previstas
-      FROM ${fluxo}
-      WHERE id_empresa = @empresaId
-        AND data_vencimento >= @mesInicio AND data_vencimento < @mesFim
-        AND UPPER(tipo_movimentacao) IN ('ENTRADA', 'RECEITA', 'RECEBIMENTO')
-        AND UPPER(status_financeiro) <> 'CANCELADO'
+      SELECT COALESCE(SUM(f.valor_previsto), 0) AS entradas_previstas
+      FROM ${fluxo} f
+      WHERE f.id_empresa = @empresaId
+        AND f.data_vencimento >= @mesInicio AND f.data_vencimento < @mesFim
+        AND ${sqlFluxoVisivel('f', vendas)}
+        AND UPPER(f.tipo_movimentacao) IN ('ENTRADA', 'RECEITA', 'RECEBIMENTO')
+        AND UPPER(f.status_financeiro) <> 'CANCELADO'
     `;
 
     const [entradasRow] = await this.db.query<{
       entradas_previstas: number;
     }>(sqlEntradas, {
       empresaId,
+      analiseInicio: recorte.analiseInicio,
       mesInicio: periodoProjecao.mesInicio,
       mesFim: periodoProjecao.mesFim,
     });

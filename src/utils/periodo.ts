@@ -36,6 +36,15 @@ export function periodoDoMes(mes: string, diaInicio = 1): PeriodoMes {
   }
 }
 
+/** Período some quando termina no corte ou antes. Espelha o servidor. */
+export function periodoVisivel(
+  periodo: Pick<PeriodoMes, 'mesFim'>,
+  analiseInicio: string | null | undefined,
+): boolean {
+  if (!analiseInicio) return true
+  return periodo.mesFim > analiseInicio
+}
+
 export function mesAtualComercial(diaInicio: number, agora = new Date()): string {
   const dia = normalizarDiaInicio(diaInicio)
   const ano = agora.getUTCFullYear()
@@ -71,20 +80,20 @@ export function rotuloComPeriodo(
   return `${nome} · ${formatDiaCurto(periodo.inicio)} a ${formatDiaCurto(periodo.fim)}`
 }
 
-export type CorteEscolha = '1' | '10' | '15' | 'outro'
+export type CorteEscolha = '1' | '11' | '15' | 'outro'
 
 export function escolhaDoDia(dia: number): {
   escolha: CorteEscolha
   outro: string
 } {
-  if (dia === 1 || dia === 10 || dia === 15) {
+  if (dia === 1 || dia === 11 || dia === 15) {
     return { escolha: String(dia) as CorteEscolha, outro: '20' }
   }
   return { escolha: 'outro', outro: String(normalizarDiaInicio(dia)) }
 }
 
 export function diaDaEscolha(escolha: string, outro: string): number | null {
-  if (escolha === '1' || escolha === '10' || escolha === '15') {
+  if (escolha === '1' || escolha === '11' || escolha === '15') {
     return Number(escolha)
   }
   if (escolha !== 'outro') return null
