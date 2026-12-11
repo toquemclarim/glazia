@@ -44,6 +44,8 @@ import type {
 import { ClienteFormModal } from '../components/ClienteFormModal'
 import { ItemPreview } from '../components/ItemPreview'
 import { SearchableSelect } from '../components/SearchableSelect'
+import { useApp } from '../context/AppContext'
+import { mesComercialDaData, normalizarDiaInicio } from '../utils/periodo'
 import { onTourAction } from '../tour/events'
 import { FormCusto, GerenciarCustos } from './LancamentosCustos'
 import {
@@ -128,8 +130,15 @@ function totalGastoForm(g: { quantidade: string; valorUnitario: string }) {
 }
 
 function todayInput() {
-  return new Date().toISOString().slice(0, 10)
+  const agora = new Date()
+  const ano = agora.getFullYear()
+  const mes = String(agora.getMonth() + 1).padStart(2, '0')
+  const dia = String(agora.getDate()).padStart(2, '0')
+  return `${ano}-${mes}-${dia}`
 }
+
+const MSG_RECEBIMENTO_FUTURO =
+  'Recebimento não pode ser em data futura. Se ainda não foi pago, informe a data prevista.'
 
 function uid() {
   return `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
@@ -485,6 +494,8 @@ function FormVenda({
     [setErroProp],
   )
   const editando = Boolean(vendaId)
+  const { usuario } = useApp()
+  const diaInicio = normalizarDiaInicio(usuario?.diaInicioPeriodo)
   const [linhasOpts, setLinhasOpts] = useState<string[]>([])
   const [politicaPorLinha, setPoliticaPorLinha] = useState<
     Record<string, PoliticaCorLinha>
@@ -509,6 +520,7 @@ function FormVenda({
   const [itens, setItens] = useState<ItemForm[]>([emptyItem()])
   const [gastos, setGastos] = useState<GastoForm[]>([])
   const [incluirGastos, setIncluirGastos] = useState(false)
+  const [dataVenda, setDataVenda] = useState(todayInput())
   const [previsao, setPrevisao] = useState(todayInput())
   const [observacao, setObservacao] = useState('')
   const [salvando, setSalvando] = useState(false)
@@ -519,6 +531,14 @@ function FormVenda({
   const [sinalModo, setSinalModo] = useState<'escolher' | 'sim'>('escolher')
   const [valorSinalInput, setValorSinalInput] = useState('')
   const [erroSinal, setErroSinal] = useState<string | null>(null)
+  const [confirmPago, setConfirmPago] = useState(false)
+  const [pagoModo, setPagoModo] = useState<'escolher' | 'nao' | 'total' | 'parcial'>(
+    'escolher',
+  )
+  const [dataRecebimento, setDataRecebimento] = useState(todayInput())
+  const [previsaoSaldo, setPrevisaoSaldo] = useState(todayInput())
+  const [valorPagoInput, setValorPagoInput] = useState('')
+  const [erroPago, setErroPago] = useState<string | null>(null)
   const [jaRecebido, setJaRecebido] = useState(false)
   const [recebimentoParcial, setRecebimentoParcial] = useState(false)
   const [pendingPayload, setPendingPayload] = useState<CriarVendaPayload | null>(
@@ -634,6 +654,7 @@ function FormVenda({
         const det = await obterVendaLancamento(vendaId)
         if (!alive) return
         setIdCliente(det.idCliente ?? '')
+        setDataVenda((det.dataVenda || todayInput()).slice(0, 10))
         setPrevisao(det.dataPrevisaoRecebimento || todayInput())
         setObservacao(det.observacao ?? '')
         setJaRecebido(det.jaRecebido)
@@ -809,6 +830,12 @@ function FormVenda({
   const totalCustos = incluirGastos
     ? gastos.reduce((acc, g) => acc + totalGastoForm(g), 0)
     : 0
+
+  const vendaDeMesAnterior =
+    !editando &&
+    dataVenda.length === 10 &&
+    mesComercialDaData(dataVenda, diaInicio) <
+      mesComercialDaData(todayInput(), diaInicio)
 
   const previewList = itens
     .filter((i) => i.linha || i.produto)
@@ -996,52 +1023,107 @@ function FormVenda({
       return
     }
 
-    if (!previsao) {
+    if (!dataVenda) {
+      setErro('Informe a data da venda')
+      return
+    }
+
+    const mesAnterior =
+      !editando &&
+      mesComercialDaData(dataVenda, diaInicio) <
+        mesComercialDaData(todayInput(), diaInicio)
+
+    if (!mesAnterior && !previsao) {
       setErro('Informe a previsão de recebimento')
       return
     }
 
-    const payload = {
+    const payload: CriarVendaPayload = {
       idCliente,
-      dataPrevisaoRecebimento: previsao,
+      dataVenda,
       observacao: observacao.trim() || undefined,
       itens: payloadItens,
+      ...(mesAnterior ? {} : { dataPrevisaoRecebimento: previsao }),
     }
 
     if (editando) {
-      setPendingPayload(payload)
+      setPendingPayload({
+        ...payload,
+        dataPrevisaoRecebimento: previsao,
+      })
       setConfirmEdit(true)
       return
     }
 
     setPendingPayload(payload)
+    if (mesAnterior) {
+      setPagoModo('escolher')
+      setDataRecebimento(todayInput())
+      setPrevisaoSaldo(todayInput())
+      setValorPagoInput('')
+      setErroPago(null)
+      setConfirmPago(true)
+      return
+    }
+
     setSinalModo('escolher')
     setValorSinalInput('')
     setErroSinal(null)
     setConfirmSinal(true)
   }
 
+  const fecharPago = () => {
+    setConfirmPago(false)
+    setPendingPayload(null)
+    setPagoModo('escolher')
+    setErroPago(null)
+  }
+
+  const dataRecebimentoValida = () => {
+    if (!dataRecebimento) {
+      setErroPago('Informe a data do recebimento')
+      return false
+    }
+    if (dataRecebimento > todayInput()) {
+      setErroPago(MSG_RECEBIMENTO_FUTURO)
+      return false
+    }
+    return true
+  }
+
   const confirmarCriacao = async (opts: {
     houveSinal: boolean
     valorSinal?: number
+    dataRecebimento?: string
+    dataPrevisaoRecebimento?: string
   }) => {
     if (!pendingPayload) return
     setSalvando(true)
     setErro(null)
     setErroSinal(null)
+    setErroPago(null)
     try {
       const res = await criarVendaLancamento({
         ...pendingPayload,
+        ...(opts.dataPrevisaoRecebimento
+          ? { dataPrevisaoRecebimento: opts.dataPrevisaoRecebimento }
+          : {}),
         houveSinal: opts.houveSinal,
         valorSinal: opts.valorSinal,
+        ...(opts.dataRecebimento
+          ? { dataRecebimento: opts.dataRecebimento }
+          : {}),
       })
       setConfirmSinal(false)
+      setConfirmPago(false)
       setPendingPayload(null)
       onDone(
         `${res.mensagem} · ${money(res.valorTotal)} · ${res.qtdItens} item(ns)`,
       )
     } catch (cause) {
-      setErroSinal(mensagemFalhaSalvarVenda(cause))
+      const msg = mensagemFalhaSalvarVenda(cause)
+      if (confirmPago) setErroPago(msg)
+      else setErroSinal(msg)
     } finally {
       setSalvando(false)
     }
@@ -1052,6 +1134,10 @@ function FormVenda({
   }
 
   const confirmarComSinal = () => {
+    if (dataVenda > todayInput()) {
+      setErroSinal(MSG_RECEBIMENTO_FUTURO)
+      return
+    }
     const valor = parseDecimal(valorSinalInput)
     if (!(valor > 0) || Number.isNaN(valor)) {
       setErroSinal('Informe o valor do sinal')
@@ -1064,6 +1150,54 @@ function FormVenda({
     void confirmarCriacao({
       houveSinal: true,
       valorSinal: Math.round(valor * 100) / 100,
+    })
+  }
+
+  const confirmarNaoPago = () => {
+    if (!previsaoSaldo) {
+      setErroPago('Informe a previsão de recebimento')
+      return
+    }
+    void confirmarCriacao({
+      houveSinal: false,
+      dataPrevisaoRecebimento: previsaoSaldo,
+    })
+  }
+
+  const confirmarPagoTotal = () => {
+    if (!dataRecebimentoValida()) return
+    void confirmarCriacao({
+      houveSinal: true,
+      valorSinal: Math.round(total * 100) / 100,
+      dataRecebimento,
+    })
+  }
+
+  const confirmarPagoParcial = () => {
+    const valor = parseDecimal(valorPagoInput)
+    const teto = Math.round(total * 100) / 100
+    if (!(valor > 0) || Number.isNaN(valor)) {
+      setErroPago('Informe o valor pago')
+      return
+    }
+    if (valor > teto + 0.001) {
+      setErroPago('O valor pago não pode ser maior que o total da venda')
+      return
+    }
+    if (valor >= teto - 0.001) {
+      setErroPago('Para quitar o total, escolha 100%')
+      return
+    }
+    if (!dataRecebimentoValida()) return
+    if (!previsaoSaldo) {
+      setErroPago('Informe a previsão de recebimento do saldo')
+      return
+    }
+    void confirmarCriacao({
+      houveSinal: true,
+      valorSinal: Math.round(valor * 100) / 100,
+      dataRecebimento,
+      dataPrevisaoRecebimento: previsaoSaldo,
     })
   }
 
@@ -1430,15 +1564,27 @@ function FormVenda({
 
           <div className="lanc-fields-row" data-tour="lanc-previsao">
             <div className="field">
-              <label htmlFor="previsao">Previsão de recebimento</label>
+              <label htmlFor="data-venda">Data da venda</label>
               <input
-                id="previsao"
+                id="data-venda"
                 type="date"
-                value={previsao}
-                onChange={(e) => setPrevisao(e.target.value)}
+                value={dataVenda}
+                onChange={(e) => setDataVenda(e.target.value)}
                 required
               />
             </div>
+            {!vendaDeMesAnterior && (
+              <div className="field">
+                <label htmlFor="previsao">Previsão de recebimento</label>
+                <input
+                  id="previsao"
+                  type="date"
+                  value={previsao}
+                  onChange={(e) => setPrevisao(e.target.value)}
+                  required
+                />
+              </div>
+            )}
             <div className="field full">
               <label htmlFor="obs-venda">Observação (opcional)</label>
               <input
@@ -1449,6 +1595,13 @@ function FormVenda({
               />
             </div>
           </div>
+
+          {vendaDeMesAnterior && (
+            <p className="lanc-muted">
+              Esta venda entra nas análises do mês da data informada. Ao
+              confirmar, diga se o valor já foi pago.
+            </p>
+          )}
 
           <label className="lanc-check">
             <input
@@ -1862,6 +2015,266 @@ function FormVenda({
           )}
           {sinalModo === 'escolher' && erroSinal && (
             <p className="lanc-error">{erroSinal}</p>
+          )}
+        </div>
+      </div>
+    )}
+
+    {confirmPago && (
+      <div className="df-drawer-backdrop" role="presentation">
+        <div
+          className="df-confirm df-confirm-wide glass"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="lanc-pago-title"
+        >
+          <h3 id="lanc-pago-title">Este valor já foi pago?</h3>
+          {pagoModo === 'escolher' ? (
+            <>
+              <p>
+                A venda é de um mês anterior e entra nas análises desse mês. O
+                total é <strong>{money(total)}</strong>. Se o dinheiro já
+                entrou, informe quanto e em que dia. Recebimento não pode ser
+                em data futura.
+              </p>
+              <div className="df-confirm-stack">
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  disabled={salvando}
+                  onClick={() => {
+                    setPagoModo('nao')
+                    setErroPago(null)
+                  }}
+                >
+                  Não, ainda não foi pago
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={salvando}
+                  onClick={() => {
+                    setPagoModo('total')
+                    setDataRecebimento(todayInput())
+                    setErroPago(null)
+                  }}
+                >
+                  Sim, foi pago 100%
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={salvando}
+                  onClick={() => {
+                    setPagoModo('parcial')
+                    setDataRecebimento(todayInput())
+                    setErroPago(null)
+                  }}
+                >
+                  Sim, foi pago em parte
+                </button>
+              </div>
+              <div className="df-form-actions" style={{ marginTop: '0.85rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={salvando}
+                  onClick={fecharPago}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </>
+          ) : pagoModo === 'nao' ? (
+            <>
+              <p>
+                Informe a data prevista para receber{' '}
+                <strong>{money(total)}</strong>. Pode ser hoje ou uma data
+                futura.
+              </p>
+              <div className="field" style={{ marginBottom: '0.75rem' }}>
+                <label htmlFor="previsao-saldo">Data prevista</label>
+                <input
+                  id="previsao-saldo"
+                  type="date"
+                  value={previsaoSaldo}
+                  autoFocus
+                  onChange={(e) => {
+                    setPrevisaoSaldo(e.target.value)
+                    setErroPago(null)
+                  }}
+                />
+              </div>
+              {erroPago && <p className="lanc-error">{erroPago}</p>}
+              <div className="df-form-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={salvando}
+                  onClick={() => {
+                    setPagoModo('escolher')
+                    setErroPago(null)
+                  }}
+                >
+                  Voltar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  disabled={salvando}
+                  onClick={confirmarNaoPago}
+                >
+                  {salvando ? (
+                    <>
+                      <Loader2 className="spin" size={16} /> Salvando…
+                    </>
+                  ) : (
+                    'Confirmar venda'
+                  )}
+                </button>
+              </div>
+            </>
+          ) : pagoModo === 'total' ? (
+            <>
+              <p>
+                <strong>{money(total)}</strong> entra no caixa do mês da data
+                do recebimento. O padrão é hoje.
+              </p>
+              <div className="field" style={{ marginBottom: '0.75rem' }}>
+                <label htmlFor="data-recebimento-total">
+                  Data do recebimento
+                </label>
+                <input
+                  id="data-recebimento-total"
+                  type="date"
+                  value={dataRecebimento}
+                  max={todayInput()}
+                  autoFocus
+                  onChange={(e) => {
+                    setDataRecebimento(e.target.value)
+                    setErroPago(null)
+                  }}
+                />
+              </div>
+              {erroPago && <p className="lanc-error">{erroPago}</p>}
+              <div className="df-form-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={salvando}
+                  onClick={() => {
+                    setPagoModo('escolher')
+                    setErroPago(null)
+                  }}
+                >
+                  Voltar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  disabled={salvando}
+                  onClick={confirmarPagoTotal}
+                >
+                  {salvando ? (
+                    <>
+                      <Loader2 className="spin" size={16} /> Salvando…
+                    </>
+                  ) : (
+                    'Confirmar venda'
+                  )}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p>
+                Informe o que já entrou e a data. O restante fica com a
+                previsão. Recebimento não pode ser em data futura.
+              </p>
+              <div className="field" style={{ marginBottom: '0.75rem' }}>
+                <label htmlFor="valor-pago-parcial">Valor pago (R$)</label>
+                <input
+                  id="valor-pago-parcial"
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  value={valorPagoInput}
+                  autoFocus
+                  onChange={(e) => {
+                    setValorPagoInput(e.target.value)
+                    setErroPago(null)
+                  }}
+                />
+              </div>
+              <div className="field" style={{ marginBottom: '0.75rem' }}>
+                <label htmlFor="data-recebimento-parcial">
+                  Data do recebimento
+                </label>
+                <input
+                  id="data-recebimento-parcial"
+                  type="date"
+                  value={dataRecebimento}
+                  max={todayInput()}
+                  onChange={(e) => {
+                    setDataRecebimento(e.target.value)
+                    setErroPago(null)
+                  }}
+                />
+              </div>
+              <div className="field" style={{ marginBottom: '0.75rem' }}>
+                <label htmlFor="previsao-saldo-parcial">
+                  Previsão do saldo
+                </label>
+                <input
+                  id="previsao-saldo-parcial"
+                  type="date"
+                  value={previsaoSaldo}
+                  onChange={(e) => {
+                    setPrevisaoSaldo(e.target.value)
+                    setErroPago(null)
+                  }}
+                />
+              </div>
+              {(() => {
+                const v = parseDecimal(valorPagoInput)
+                const teto = Math.round(total * 100) / 100
+                const valido = v > 0 && v < teto - 0.001
+                if (!valido) return null
+                const pendente = Math.round((teto - v) * 100) / 100
+                return (
+                  <p className="df-confirm-saldo">
+                    Ficará pendente {money(pendente)}.
+                  </p>
+                )
+              })()}
+              {erroPago && <p className="lanc-error">{erroPago}</p>}
+              <div className="df-form-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={salvando}
+                  onClick={() => {
+                    setPagoModo('escolher')
+                    setErroPago(null)
+                  }}
+                >
+                  Voltar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  disabled={salvando}
+                  onClick={confirmarPagoParcial}
+                >
+                  {salvando ? (
+                    <>
+                      <Loader2 className="spin" size={16} /> Salvando…
+                    </>
+                  ) : (
+                    'Confirmar venda'
+                  )}
+                </button>
+              </div>
+            </>
           )}
         </div>
       </div>

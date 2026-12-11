@@ -28,4 +28,10 @@ export class MarcarRecebidoDto {
   @IsNumber()
   @Min(0.01)
   valorRecebido?: number;
+
+  /** Dia em que o valor entrou no caixa (YYYY-MM-DD). Sem valor, usa hoje. Não pode ser futura. */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  dataPagamento?: string;
 }

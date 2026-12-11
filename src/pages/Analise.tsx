@@ -24,6 +24,7 @@ import {
 } from '../utils/format'
 import {
   formatDiaCurto,
+  hojeLocalIso,
   mesAtualComercial,
   normalizarDiaInicio,
   periodoDoMes,
@@ -105,6 +106,7 @@ export function Analise() {
     useState<ContaAReceberItem | null>(null)
   const [receberModo, setReceberModo] = useState<'escolher' | 'menor'>('escolher')
   const [valorMenor, setValorMenor] = useState('')
+  const [dataRecebimento, setDataRecebimento] = useState(hojeLocalIso())
   const [erroReceber, setErroReceber] = useState<string | null>(null)
   const [recebendoId, setRecebendoId] = useState<string | null>(null)
   const [editandoSaldo, setEditandoSaldo] = useState(false)
@@ -122,6 +124,7 @@ export function Analise() {
     setConfirmReceber(item)
     setReceberModo('escolher')
     setValorMenor('')
+    setDataRecebimento(hojeLocalIso())
     setErroReceber(null)
   }
 
@@ -129,6 +132,7 @@ export function Analise() {
     setConfirmReceber(null)
     setReceberModo('escolher')
     setValorMenor('')
+    setDataRecebimento(hojeLocalIso())
     setErroReceber(null)
   }
 
@@ -169,10 +173,23 @@ export function Analise() {
 
   const confirmarRecebimento = async (valorRecebido?: number) => {
     if (!confirmReceber) return
+    const hoje = hojeLocalIso()
+    if (!dataRecebimento) {
+      setErroReceber('Informe a data do recebimento')
+      return
+    }
+    if (dataRecebimento > hoje) {
+      setErroReceber('Recebimento não pode ser em data futura.')
+      return
+    }
     setRecebendoId(confirmReceber.idTransacao)
     setErroReceber(null)
     try {
-      await marcarContaRecebida(confirmReceber.idTransacao, valorRecebido)
+      await marcarContaRecebida(
+        confirmReceber.idTransacao,
+        valorRecebido,
+        dataRecebimento,
+      )
       fecharReceber()
       await carregar()
     } catch (cause) {
@@ -1070,9 +1087,23 @@ export function Analise() {
               </strong>
               {' · '}
               saldo em aberto {formatCurrency(confirmReceber.valorPrevisto)}.
-              O valor entra no <strong>fluxo de caixa</strong> do mês — a DRE
-              não muda.
+              O valor entra no <strong>fluxo de caixa</strong> do mês da data
+              informada. A DRE não muda.
             </p>
+            <div className="field" style={{ marginBottom: '0.75rem' }}>
+              <label htmlFor="data-recebimento">Data do recebimento</label>
+              <input
+                id="data-recebimento"
+                type="date"
+                value={dataRecebimento}
+                max={hojeLocalIso()}
+                onChange={(e) => {
+                  setDataRecebimento(e.target.value)
+                  setErroReceber(null)
+                }}
+                required
+              />
+            </div>
             {receberModo === 'escolher' ? (
               <div className="df-confirm-stack">
                 <button
@@ -1202,8 +1233,19 @@ export function Analise() {
               <strong>Cliente exemplo</strong>
               {' · '}
               saldo em aberto {formatCurrency(5000)}. O valor entra no{' '}
-              <strong>fluxo de caixa</strong> do mês — a DRE não muda.
+              <strong>fluxo de caixa</strong> do mês da data informada. A DRE
+              não muda.
             </p>
+            <div className="field" style={{ marginBottom: '0.75rem' }}>
+              <label htmlFor="data-recebido-demo">Data do recebimento</label>
+              <input
+                id="data-recebido-demo"
+                type="date"
+                readOnly
+                tabIndex={-1}
+                value={hojeLocalIso()}
+              />
+            </div>
             {tourDemoReceber === 'escolher' ? (
               <div className="df-confirm-stack">
                 <button type="button" className="btn btn-accent" tabIndex={-1}>

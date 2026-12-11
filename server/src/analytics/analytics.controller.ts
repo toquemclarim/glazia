@@ -89,7 +89,12 @@ export class AnalyticsController {
     @Body() body: MarcarRecebidoDto = {},
   ) {
     assertDiretoria(auth);
-    return this.analyticsService.marcarRecebido(auth, id, body?.valorRecebido);
+    return this.analyticsService.marcarRecebido(
+      auth,
+      id,
+      body?.valorRecebido,
+      body?.dataPagamento,
+    );
   }
 
   @Get('projecao-metas')

@@ -18,6 +18,7 @@ import {
   sqlDataVisivel,
   sqlFluxoVisivel,
   dataVisivel,
+  hojeBrasil,
   type PeriodoMes,
 } from '../periodo/periodo';
 
@@ -1215,6 +1216,7 @@ export class AnalyticsService {
     auth: AuthContext,
     idTransacao: string,
     valorRecebido?: number,
+    dataPagamento?: string,
   ) {
     // RBAC validado no controller (assertDiretoria).
 
@@ -1293,7 +1295,18 @@ export class AnalyticsService {
       );
     }
 
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = hojeBrasil();
+    const data = dataPagamento ?? hoje;
+    if (data > hoje) {
+      throw new BadRequestException(
+        'Recebimento não pode ser em data futura. Se ainda não foi pago, informe a data prevista.',
+      );
+    }
+    if (!dataVisivel(data, recorte.analiseInicio)) {
+      throw new BadRequestException(
+        'Essa data é anterior ao início da análise desta empresa',
+      );
+    }
     const quitaTudo = pago >= previsto - 0.001;
     const restante = quitaTudo ? 0 : roundMoney(previsto - pago);
     const clienteNome = parcela.cliente?.trim() || null;
@@ -1304,7 +1317,7 @@ export class AnalyticsService {
         `
         UPDATE ${fluxo}
         SET status_financeiro = 'RECEBIDO',
-            data_pagamento = @hoje,
+            data_pagamento = @dataPagamento,
             valor_previsto = @pago,
             valor_realizado = @pago,
             id_usuario_alteracao = @userId,
@@ -1312,7 +1325,7 @@ export class AnalyticsService {
         WHERE id_transacao = @id AND id_empresa = @empresaId
       `,
         {
-          hoje,
+          dataPagamento: data,
           pago,
           userId: auth.userId,
           id: idTransacao,
@@ -1350,10 +1363,10 @@ export class AnalyticsService {
       }
     });
 
-    const dataBr = hoje.split('-').reverse().join('/');
+    const dataBr = data.split('-').reverse().join('/');
     return {
       idTransacao,
-      dataPagamento: hoje,
+      dataPagamento: data,
       competencia: parcela.data_vencimento,
       valorRecebido: pago,
       valorPendente: restante,

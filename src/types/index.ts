@@ -570,8 +570,11 @@ export type AtualizarClientePayload = CriarClientePayload
 
 export interface CriarVendaPayload {
   itens: ItemVendaPayload[]
-  dataPrevisaoRecebimento: string
+  /** Obrigatória quando ainda resta saldo. Dispensada se o pagamento quita 100%. */
+  dataPrevisaoRecebimento?: string
   dataVenda?: string
+  /** Dia em que o valor já pago entrou no caixa. Não pode ser futura. */
+  dataRecebimento?: string
   observacao?: string
   /** Matrícula de 8 dígitos do cliente. */
   idCliente: string

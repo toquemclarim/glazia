@@ -15,6 +15,16 @@ export function normalizarDiaInicio(valor: unknown): number {
   return n;
 }
 
+/** Dia civil em America/Sao_Paulo (YYYY-MM-DD). */
+export function hojeBrasil(agora = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(agora);
+}
+
 /** Dia de vencimento da parcela, no mesmo teto de 28 usado ao gerar o fluxo. */
 export function normalizarDiaVencimento(valor: unknown): number {
   const n = typeof valor === 'number' ? valor : Number(valor);

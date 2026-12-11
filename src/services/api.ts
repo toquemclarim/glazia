@@ -248,7 +248,11 @@ export async function obterPainelSocios(mes?: string): Promise<PainelSocios> {
 export async function marcarContaRecebida(
   idTransacao: string,
   valorRecebido?: number,
+  dataPagamento?: string,
 ) {
+  const body: { valorRecebido?: number; dataPagamento?: string } = {}
+  if (valorRecebido != null) body.valorRecebido = valorRecebido
+  if (dataPagamento) body.dataPagamento = dataPagamento
   return apiRequest<{
     idTransacao: string
     dataPagamento: string
@@ -260,9 +264,7 @@ export async function marcarContaRecebida(
     `/analytics/contas-a-receber/${encodeURIComponent(idTransacao)}/marcar-recebido`,
     {
       method: 'POST',
-      body: JSON.stringify(
-        valorRecebido != null ? { valorRecebido } : {},
-      ),
+      body: JSON.stringify(body),
     },
   )
 }

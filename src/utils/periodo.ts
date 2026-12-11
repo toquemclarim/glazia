@@ -21,6 +21,26 @@ function isoUtc(date: Date): string {
   return date.toISOString().slice(0, 10)
 }
 
+/** Dia civil local, no calendário que o usuário está vendo. */
+export function hojeLocalIso(agora = new Date()): string {
+  const ano = agora.getFullYear()
+  const mes = String(agora.getMonth() + 1).padStart(2, '0')
+  const dia = String(agora.getDate()).padStart(2, '0')
+  return `${ano}-${mes}-${dia}`
+}
+
+/** Mês comercial (YYYY-MM) ao qual uma data YYYY-MM-DD pertence. */
+export function mesComercialDaData(iso: string, diaInicio = 1): string {
+  const corte = normalizarDiaInicio(diaInicio)
+  const [year, month, day] = iso.slice(0, 10).split('-').map(Number)
+  if (!year || !month || !day) return iso.slice(0, 7)
+  const base =
+    day >= corte
+      ? new Date(Date.UTC(year, month - 1, 1))
+      : new Date(Date.UTC(year, month - 2, 1))
+  return `${base.getUTCFullYear()}-${String(base.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
 export function periodoDoMes(mes: string, diaInicio = 1): PeriodoMes {
   const dia = normalizarDiaInicio(diaInicio)
   const [year, month] = mes.split('-').map(Number)
