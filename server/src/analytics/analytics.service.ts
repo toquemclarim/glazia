@@ -22,35 +22,23 @@ import {
   validarDataPagamento,
   type PeriodoMes,
 } from '../periodo/periodo';
+import { textoAmigavelFinanceiro } from './texto-financeiro';
+import {
+  aplicarSaldoCorrido,
+  limitarJanela,
+  montarEvento,
+  montarSerie,
+  resumirJanela,
+  SQL_STATUS_REALIZADO,
+  SQL_TIPOS_ENTRADA,
+  SQL_TIPOS_SAIDA,
+  totaisPorCategoria,
+  type LinhaFluxoBruta,
+  type TotalDia,
+} from './linha-tempo-caixa';
 
-/** Remove códigos internos (vnd_, ctl_, etc.) de textos exibidos na UI. */
-function textoAmigavelFinanceiro(
-  descricao: string | null,
-  opts: { temVenda: boolean; cliente: string | null },
-): string | null {
-  if (!descricao?.trim()) {
-    if (opts.cliente) return `Recebimento — ${opts.cliente}`;
-    return opts.temVenda ? 'Recebimento de venda' : null;
-  }
-
-  let texto = descricao
-    .replace(
-      /\bRecebimento previsto da venda\s+\S+/gi,
-      'Recebimento previsto de venda',
-    )
-    .replace(/\bVenda\s+(vnd_|vit_|flx_)[a-zA-Z0-9]+/gi, 'Venda')
-    .replace(/\b(vnd_|vit_|flx_|ctl_|custo_cat_|pc_)[a-zA-Z0-9_-]+/gi, '')
-    .replace(/\s{2,}/g, ' ')
-    .replace(/[\s·/|,;:.–—-]+$/g, '')
-    .trim();
-
-  if (!texto || /^(venda|recebimento|recebimento previsto)$/i.test(texto)) {
-    if (opts.cliente) return `Recebimento — ${opts.cliente}`;
-    return opts.temVenda ? 'Recebimento de venda' : null;
-  }
-
-  return texto;
-}
+/** Teto de fatos por janela da linha do tempo do caixa. */
+const LIMITE_EVENTOS = 5000;
 
 function roundMoney(n: number): number {
   return Math.round(Number(n) * 100) / 100;
@@ -1544,6 +1532,161 @@ export class AnalyticsService {
         leitura:
           'DRE = o que foi vendido no mês (faturamento). Caixa = o que entrou/saiu de dinheiro no mês — pode ser de vendas de meses anteriores.',
       },
+    };
+  }
+
+  /**
+   * Linha do tempo do caixa: saldo dia a dia desde o início da análise até
+   * hoje e, na janela pedida, cada fato que mudou o caixa. Só o realizado:
+   * o saldo do fim de cada dia bate com a Posição de caixa da Análise.
+   */
+  async linhaTempoCaixa(
+    empresaId: string,
+    janelaPedida: { de?: string; ate?: string } = {},
+  ) {
+    const recorte = await carregarRecorteAnalise(this.db, empresaId);
+    const hoje = hojeBrasil();
+    const fluxo = this.db.table('fato_fluxo_caixa');
+    const vendas = this.db.table('fato_venda');
+    const filtroRealizado = `
+      f.id_empresa = @empresaId
+      AND f.data_pagamento IS NOT NULL
+      AND UPPER(f.status_financeiro) IN (${SQL_STATUS_REALIZADO})
+      AND UPPER(f.tipo_movimentacao) IN (${SQL_TIPOS_ENTRADA}, ${SQL_TIPOS_SAIDA})
+      AND (@analiseInicio::date IS NULL OR f.data_pagamento >= @analiseInicio::date)
+      AND f.data_pagamento <= @hoje::date
+      AND ${sqlFluxoVisivel('f', vendas)}
+    `;
+    const base = { empresaId, analiseInicio: recorte.analiseInicio, hoje };
+
+    const totais = await this.db.query<TotalDia>(
+      `
+      SELECT
+        f.data_pagamento AS dia,
+        COALESCE(SUM(CASE WHEN UPPER(f.tipo_movimentacao) IN (${SQL_TIPOS_ENTRADA})
+          THEN COALESCE(f.valor_realizado, f.valor_previsto) ELSE 0 END), 0) AS entradas,
+        COALESCE(SUM(CASE WHEN UPPER(f.tipo_movimentacao) IN (${SQL_TIPOS_SAIDA})
+          THEN COALESCE(f.valor_realizado, f.valor_previsto) ELSE 0 END), 0) AS saidas,
+        COUNT(*) AS qtd
+      FROM ${fluxo} f
+      WHERE ${filtroRealizado}
+      GROUP BY f.data_pagamento
+      ORDER BY f.data_pagamento
+    `,
+      base,
+    );
+
+    const primeiroDia = totais.length
+      ? String(totais[0].dia).slice(0, 10)
+      : hoje;
+    const inicio =
+      recorte.analiseInicio && recorte.analiseInicio <= hoje
+        ? recorte.analiseInicio
+        : primeiroDia < hoje
+          ? primeiroDia
+          : hoje;
+    const saldoInicial = recorte.saldoCaixaInicial ?? 0;
+    const serie = montarSerie(saldoInicial, inicio, hoje, totais);
+
+    const padraoDe = `${hoje.slice(0, 7)}-01`;
+    const { de, ate } = limitarJanela(
+      { de: janelaPedida.de ?? padraoDe, ate: janelaPedida.ate ?? hoje },
+      inicio,
+      hoje,
+    );
+
+    const janela = resumirJanela(saldoInicial, serie, de, ate);
+
+    const rows = await this.db.query<LinhaFluxoBruta>(
+      `
+      SELECT
+        f.id_transacao,
+        f.tipo_movimentacao,
+        f.data_pagamento,
+        f.data_vencimento,
+        f.data_competencia,
+        COALESCE(f.valor_realizado, f.valor_previsto) AS valor,
+        f.descricao,
+        f.metodo_pagamento,
+        f.criado_em,
+        COALESCE(pg.criado_em, f.alterado_em, f.criado_em) AS registrado_em,
+        COALESCE(u_pag.nome_completo, u_alt.nome_completo, u_cri.nome_completo) AS lancado_por,
+        pc.categoria AS plano_categoria,
+        pc.subcategoria AS plano_subcategoria,
+        f.id_venda,
+        v.data_venda,
+        v.observacao AS venda_observacao,
+        cl.nome AS cliente,
+        f.id_custo_operacional,
+        c.observacao AS custo_observacao,
+        c.tipo_custo AS custo_tipo,
+        c.linha_produto AS custo_linha,
+        c.quantidade AS custo_quantidade,
+        c.valor_unitario AS custo_valor_unitario,
+        c.natureza AS custo_natureza,
+        c.data_emissao_nf AS custo_data_nf,
+        c.id_venda AS custo_id_venda,
+        ccl.nome AS custo_cliente,
+        cv.data_venda AS custo_data_venda,
+        f.id_despesa_fixa,
+        d.descricao AS despesa_descricao,
+        d.observacao AS despesa_observacao,
+        pg.observacao AS pagamento_observacao,
+        pg.competencia AS pagamento_competencia
+      FROM ${fluxo} f
+      LEFT JOIN ${vendas} v
+        ON v.id_venda = f.id_venda AND v.id_empresa = f.id_empresa
+      LEFT JOIN ${this.db.table('dim_cliente')} cl
+        ON cl.id_cliente = v.id_cliente AND cl.id_empresa = f.id_empresa
+      LEFT JOIN ${this.db.table('fato_custos_operacionais')} c
+        ON c.id_custo = f.id_custo_operacional AND c.id_empresa = f.id_empresa
+      LEFT JOIN ${vendas} cv
+        ON cv.id_venda = c.id_venda AND cv.id_empresa = f.id_empresa
+      LEFT JOIN ${this.db.table('dim_cliente')} ccl
+        ON ccl.id_cliente = cv.id_cliente AND ccl.id_empresa = f.id_empresa
+      LEFT JOIN ${this.db.table('cad_despesa_fixa')} d
+        ON d.id_despesa_fixa = f.id_despesa_fixa AND d.id_empresa = f.id_empresa
+      LEFT JOIN LATERAL (
+        SELECT h.observacao, h.competencia, h.id_usuario, h.criado_em
+        FROM ${this.db.table('hist_pagamento_despesa_fixa')} h
+        WHERE h.id_transacao = f.id_transacao AND h.id_empresa = f.id_empresa
+        ORDER BY h.criado_em DESC
+        LIMIT 1
+      ) pg ON true
+      LEFT JOIN ${this.db.table('dim_plano_contas')} pc
+        ON pc.id_conta = f.id_plano_contas
+      LEFT JOIN ${this.db.table('dim_usuario')} u_pag
+        ON u_pag.id_user = pg.id_usuario AND u_pag.id_empresa = f.id_empresa
+      LEFT JOIN ${this.db.table('dim_usuario')} u_alt
+        ON u_alt.id_user = f.id_usuario_alteracao AND u_alt.id_empresa = f.id_empresa
+      LEFT JOIN ${this.db.table('dim_usuario')} u_cri
+        ON u_cri.id_user = f.id_usuario_criacao AND u_cri.id_empresa = f.id_empresa
+      WHERE ${filtroRealizado}
+        AND f.data_pagamento >= @de::date
+        AND f.data_pagamento <= @ate::date
+      ORDER BY f.data_pagamento, f.criado_em, f.id_transacao
+      LIMIT ${LIMITE_EVENTOS + 1}
+    `,
+      { ...base, de, ate },
+    );
+
+    const truncado = rows.length > LIMITE_EVENTOS;
+    const eventos = aplicarSaldoCorrido(
+      janela.saldoAbertura,
+      rows.slice(0, LIMITE_EVENTOS).map(montarEvento),
+    );
+
+    return {
+      hoje,
+      inicio,
+      analiseInicio: recorte.analiseInicio,
+      saldoInicial,
+      saldoInicialInformado: recorte.saldoCaixaInicial != null,
+      serie,
+      janela,
+      porCategoria: totaisPorCategoria(eventos),
+      eventos,
+      truncado,
     };
   }
 }

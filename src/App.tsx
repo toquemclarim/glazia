@@ -25,6 +25,7 @@ import { Estoque } from './pages/Estoque'
 import { Equipe } from './pages/Equipe'
 import { Home } from './pages/Home'
 import { Lancamentos } from './pages/Lancamentos'
+import { LinhaTempoCaixa } from './pages/LinhaTempoCaixa'
 import { BoasVindas } from './pages/BoasVindas'
 import { Landing } from './pages/Landing'
 import { Login } from './pages/Login'
@@ -148,6 +149,7 @@ function AppRoutes() {
     podeGestaoFinanceira,
     podeGestaoEquipe,
     podeEstoque,
+    podeVerCaixa,
     recuperandoSenha,
   } = useApp()
   const { pathname } = useLocation()
@@ -232,6 +234,14 @@ function AppRoutes() {
           element={
             <PrivateRoute allow={podeAnalisar}>
               <AnaliseVendas />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/caixa/linha-do-tempo"
+          element={
+            <PrivateRoute allow={podeVerCaixa}>
+              <LinhaTempoCaixa />
             </PrivateRoute>
           }
         />

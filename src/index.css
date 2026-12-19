@@ -33,6 +33,7 @@
 @import url('./styles/pages/tour.css') layer(pages);
 @import url('./styles/pages/despesas.css') layer(pages);
 @import url('./styles/pages/estoque.css') layer(pages);
+@import url('./styles/pages/linha-tempo-caixa.css') layer(pages);
 @import url('./styles/pages/clientes.css') layer(pages);
 @import url('./styles/pages/equipe.css') layer(pages);
 @import url('./styles/pages/ops.css') layer(pages);

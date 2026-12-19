@@ -2,6 +2,7 @@ import {
   BarChart3,
   Boxes,
   ChevronRight,
+  History,
   House,
   LogOut,
   Menu,
@@ -43,6 +44,7 @@ const ROUTES: Record<string, { title: string; group: string }> = {
   '/home': { title: 'Início', group: 'Visão geral' },
   '/analise': { title: 'Análise financeira', group: 'Análise' },
   '/analise-vendas': { title: 'Análise de vendas', group: 'Análise' },
+  '/caixa/linha-do-tempo': { title: 'Linha do tempo do caixa', group: 'Análise' },
   '/lancamentos': { title: 'Lançamentos', group: 'Operação' },
   '/clientes': { title: 'Clientes', group: 'Operação' },
   '/estoque': { title: 'Estoque', group: 'Operação' },
@@ -55,6 +57,7 @@ const NAV_TOUR: Record<string, string> = {
   '/home': 'nav-home',
   '/analise': 'nav-analise',
   '/analise-vendas': 'nav-analise-vendas',
+  '/caixa/linha-do-tempo': 'nav-linha-tempo-caixa',
   '/lancamentos': 'nav-lancamentos',
   '/despesas': 'nav-despesas',
   '/clientes': 'nav-clientes',
@@ -92,6 +95,7 @@ export function Layout({ children }: { children: ReactNode }) {
     podeGestaoFinanceira,
     podeGestaoEquipe,
     podeEstoque,
+    podeVerCaixa,
   } = useApp()
   const { theme, toggle } = useTheme()
   const location = useLocation()
@@ -118,6 +122,14 @@ export function Layout({ children }: { children: ReactNode }) {
           badge: 'Novo',
         },
       )
+    }
+    if (podeVerCaixa) {
+      analise.push({
+        path: '/caixa/linha-do-tempo',
+        label: 'Linha do tempo do caixa',
+        icon: History,
+        badge: 'Novo',
+      })
     }
     if (podeOperar) {
       operacao.push({ path: '/lancamentos', label: 'Lançamentos', icon: PlusCircle })
@@ -152,6 +164,7 @@ export function Layout({ children }: { children: ReactNode }) {
     podeGestaoFinanceira,
     podeGestaoEquipe,
     podeEstoque,
+    podeVerCaixa,
   ])
 
   useEffect(() => {

@@ -5,6 +5,7 @@ import {
   CalendarClock,
   Check,
   ChevronRight,
+  History,
   Lock,
   PlusCircle,
   Receipt,
@@ -84,6 +85,7 @@ export function Home() {
     podeAnalisar,
     podeGestaoFinanceira,
     podeEstoque,
+    podeVerCaixa,
     navigateWithLoading,
   } = useApp()
   const { startFlow, maybeAutoStartWelcome, maybeAutoStartSinalTour } = useTour()
@@ -243,6 +245,14 @@ export function Home() {
         novidade: true,
       },
       {
+        path: '/caixa/linha-do-tempo',
+        titulo: 'Linha do tempo do caixa',
+        descricao: 'Veja dia a dia por que o caixa subiu ou desceu, com cada valor e observação.',
+        icon: History,
+        liberado: podeVerCaixa,
+        novidade: true,
+      },
+      {
         path: '/despesas',
         titulo: 'Despesas fixas',
         descricao: 'Custos recorrentes, vigências e contas a vencer.',
@@ -258,7 +268,7 @@ export function Home() {
         novidade: true,
       },
     ],
-    [podeOperar, podeAnalisar, podeGestaoFinanceira, podeEstoque],
+    [podeOperar, podeAnalisar, podeGestaoFinanceira, podeEstoque, podeVerCaixa],
   )
 
   const abrir = (path: string, liberado: boolean) => {

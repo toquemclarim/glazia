@@ -6,6 +6,7 @@ import { PermissoesAtuais } from '../auth/permissoes-atuais.decorator';
 import type { MapaPermissoes } from '../auth/permissoes';
 import { AnalyticsService } from './analytics.service';
 import {
+  LinhaTempoCaixaQueryDto,
   MarcarRecebidoDto,
   MesQueryDto,
   ProdutoQueryDto,
@@ -79,6 +80,19 @@ export class AnalyticsController {
   @Get('fluxo-caixa')
   fluxoCaixa(@CurrentAuth() auth: AuthContext, @Query() query: MesQueryDto) {
     return this.analyticsService.fluxoCaixaMensal(auth.empresaId, query.mes);
+  }
+
+  /** Linha do tempo do caixa: saldo dia a dia e cada fato que o mudou. */
+  @Permissao('caixa:ver')
+  @Get('linha-tempo-caixa')
+  linhaTempoCaixa(
+    @CurrentAuth() auth: AuthContext,
+    @Query() query: LinhaTempoCaixaQueryDto,
+  ) {
+    return this.analyticsService.linhaTempoCaixa(auth.empresaId, {
+      de: query.de,
+      ate: query.ate,
+    });
   }
 
   @Permissao('caixa:editar')

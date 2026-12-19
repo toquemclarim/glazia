@@ -41,6 +41,7 @@ import type {
   VendaDetalhe,
   VendaResumo,
   CalendarioVendas,
+  LinhaTempoCaixa,
 } from '../types'
 import { coresDimPadrao } from '../utils/coresVenda'
 import { supabase } from '../lib/supabase'
@@ -828,3 +829,15 @@ export async function removerDespesaFixa(id: string, descartarPagamentos = false
   )
 }
 
+
+/* —— Linha do tempo do caixa —— */
+
+export async function obterLinhaTempoCaixa(janela: { de?: string; ate?: string } = {}) {
+  const params = new URLSearchParams()
+  if (janela.de) params.set('de', janela.de)
+  if (janela.ate) params.set('ate', janela.ate)
+  const query = params.toString()
+  return apiRequest<LinhaTempoCaixa>(
+    `/analytics/linha-tempo-caixa${query ? `?${query}` : ''}`,
+  )
+}

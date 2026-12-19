@@ -1,5 +1,6 @@
-import { Check } from 'lucide-react'
+import { Check, History } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Bar,
   BarChart,
@@ -82,7 +83,9 @@ export function Analise() {
     podeVerCaixa,
     podeEditarCaixa,
     atualizarUsuario,
+    navigateWithLoading,
   } = useApp()
+  const navigate = useNavigate()
   const chart = useChartTheme()
   const toast = useToast()
   const diaInicio = normalizarDiaInicio(usuario?.diaInicioPeriodo)
@@ -527,6 +530,14 @@ export function Analise() {
                         ? 'Caixa previsto positivo'
                         : 'Caixa apertado'}
                 </StatusBadge>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm analise-linha-tempo-btn"
+                  onClick={() => navigateWithLoading(() => navigate('/caixa/linha-do-tempo'))}
+                >
+                  <History size={14} /> Linha do tempo do caixa
+                  <span className="tag">Novidade</span>
+                </button>
               </div>
               <p>
                 {posicaoAtiva ? (

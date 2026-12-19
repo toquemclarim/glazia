@@ -29,3 +29,16 @@ export class MarcarRecebidoDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   dataRecebimento?: string;
 }
+
+/** Janela da linha do tempo do caixa. Vazio = mês civil atual até hoje. */
+export class LinhaTempoCaixaQueryDto {
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  de?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  ate?: string;
+}

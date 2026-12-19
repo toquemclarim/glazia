@@ -829,3 +829,74 @@ export interface DespesaFixa {
   dataInicio: string
   dataFim?: string
 }
+
+/* —— Linha do tempo do caixa —— */
+
+export type CategoriaCaixa =
+  | 'RECEBIMENTO_VENDA'
+  | 'OUTRA_ENTRADA'
+  | 'CUSTO_VARIAVEL'
+  | 'COMPRA_ESTOQUE'
+  | 'DESPESA_FIXA'
+  | 'OUTRA_SAIDA'
+
+export interface EventoCaixa {
+  id: string
+  /** Dia em que o dinheiro entrou ou saiu (YYYY-MM-DD). */
+  data: string
+  direcao: 'ENTRADA' | 'SAIDA'
+  /** Sempre positivo. */
+  valor: number
+  /** Com sinal: + entrada, − saída. */
+  delta: number
+  categoria: CategoriaCaixa
+  categoriaRotulo: string
+  titulo: string
+  observacao: string | null
+  cliente: string | null
+  lancadoPor: string | null
+  /** Quando o fato foi registrado no sistema (ISO). */
+  lancadoEm: string | null
+  detalhes: { rotulo: string; valor: string }[]
+  origem: { tipo: 'VENDA' | 'CUSTO' | 'DESPESA_FIXA' | 'OUTRO'; id: string | null }
+  saldoAntes: number
+  saldoDepois: number
+}
+
+export interface PontoSerieCaixa {
+  data: string
+  entradas: number
+  saidas: number
+  liquido: number
+  /** Saldo no fim do dia. */
+  saldo: number
+  qtd: number
+}
+
+export interface LinhaTempoCaixa {
+  hoje: string
+  /** Primeiro dia da linha do tempo (início da análise). */
+  inicio: string
+  analiseInicio: string | null
+  saldoInicial: number
+  saldoInicialInformado: boolean
+  serie: PontoSerieCaixa[]
+  janela: {
+    de: string
+    ate: string
+    saldoAbertura: number
+    saldoFechamento: number
+    entradas: number
+    saidas: number
+    variacao: number
+  }
+  porCategoria: {
+    categoria: CategoriaCaixa
+    rotulo: string
+    direcao: 'ENTRADA' | 'SAIDA'
+    total: number
+    qtd: number
+  }[]
+  eventos: EventoCaixa[]
+  truncado: boolean
+}
