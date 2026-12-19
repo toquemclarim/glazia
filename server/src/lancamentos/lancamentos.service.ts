@@ -146,7 +146,8 @@ export class LancamentosService {
             SELECT 1
             FROM ${itens} i
             LEFT JOIN ${produtos} p
-              ON p.id_produto = i.id_produto AND p.id_empresa = i.id_empresa
+              ON p.id_produto = i.id_produto
+             AND (p.id_empresa IS NULL OR p.id_empresa = i.id_empresa)
             WHERE i.id_venda = v.id_venda
               AND i.id_empresa = v.id_empresa
               AND (
@@ -195,7 +196,8 @@ export class LancamentosService {
             ) AS txt
             FROM ${itens} i
             LEFT JOIN ${produtos} p
-              ON p.id_produto = i.id_produto AND p.id_empresa = i.id_empresa
+              ON p.id_produto = i.id_produto
+             AND (p.id_empresa IS NULL OR p.id_empresa = i.id_empresa)
             WHERE i.id_venda = v.id_venda AND i.id_empresa = v.id_empresa
           ) s
         ) AS resumo_itens
@@ -1713,14 +1715,15 @@ export class LancamentosService {
     }
   }
 
-  private buildDimProdutoRows(auth: AuthContext, itens: ItemVendaDto[]) {
+  private buildDimProdutoRows(_auth: AuthContext, itens: ItemVendaDto[]) {
     const map = new Map<string, Record<string, unknown>>();
     for (const item of itens) {
       const id = catalogProductId(item.idProdutoCatalogo);
       if (map.has(id)) continue;
       map.set(id, {
         id_produto: id,
-        id_empresa: auth.empresaId,
+        // SKU do catálogo é compartilhado: nenhuma empresa é dona dele.
+        id_empresa: null,
         nome_produto: item.produto,
         tipo_item: item.produto,
         linha_produto: item.linha,
@@ -1763,17 +1766,18 @@ export class LancamentosService {
    */
   private async ensureProdutoDeCusto(
     tx: Queryable,
-    empresaId: string,
+    _empresaId: string,
     idCustoCatalogo: number,
   ) {
     const idProduto = catalogCostProductId(idCustoCatalogo);
+    // Insumo do catálogo é compartilhado: id_empresa fica NULL.
     await tx.query(
       `
       INSERT INTO ${this.db.table('dim_produto')}
         (id_produto, id_empresa, nome_produto, tipo_item, linha_produto, unidade_medida)
       SELECT
         @idProduto,
-        @empresaId,
+        NULL,
         c.descricao,
         c.tipo_custo,
         c.linha,
@@ -1782,7 +1786,7 @@ export class LancamentosService {
       WHERE c.id_custo = @idCustoCatalogo
       ON CONFLICT (id_produto) DO NOTHING
     `,
-      { idProduto, empresaId, idCustoCatalogo },
+      { idProduto, idCustoCatalogo },
     );
     return idProduto;
   }

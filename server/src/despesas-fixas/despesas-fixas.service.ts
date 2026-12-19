@@ -898,8 +898,26 @@ export class DespesasFixasService implements OnModuleInit {
     await this.cancelarFluxoFuturo(tx, auth.empresaId, despesa.id_despesa_fixa);
 
     // Só regenera parcelas futuras — histórico (vencido/pago) permanece intacto.
+    // Parcela futura já paga continua valendo: não recria a mesma data
+    // (o índice fato_fluxo_despesa_venc_uk barraria a duplicata).
     const hoje = new Date().toISOString().slice(0, 10);
-    const datas = this.gerarDatasVencimento(despesa).filter((d) => d >= hoje);
+    const ocupadas = await tx.query<{ data_vencimento: string }>(
+      `
+      SELECT data_vencimento::text AS data_vencimento
+      FROM ${this.db.table('fato_fluxo_caixa')}
+      WHERE id_empresa = @empresaId
+        AND id_despesa_fixa = @idDespesa
+        AND data_vencimento >= @hoje::date
+        AND UPPER(status_financeiro) <> 'CANCELADO'
+    `,
+      { empresaId: auth.empresaId, idDespesa: despesa.id_despesa_fixa, hoje },
+    );
+    const jaExistem = new Set(
+      ocupadas.map((r) => String(r.data_vencimento).slice(0, 10)),
+    );
+    const datas = this.gerarDatasVencimento(despesa).filter(
+      (d) => d >= hoje && !jaExistem.has(d),
+    );
     if (!datas.length) return;
 
     const agora = new Date().toISOString();
