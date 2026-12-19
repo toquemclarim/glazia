@@ -1,0 +1,452 @@
+/* ==========================================================================
+   Custos fixos — resumo, ranking proporcional, grade/lista e pagamento.
+   (Gaveta e confirmação vivem em components/overlay.css.)
+   ========================================================================== */
+
+.df-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  max-width: 1080px;
+}
+
+.df-page .page-header,
+.df-page .kpi-row {
+  margin-bottom: 0;
+}
+
+/* —— Guia pós-onboarding ————————————————————————————————————————————— */
+.df-guia {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--sp-3) var(--sp-4);
+  align-items: start;
+  padding: var(--sp-4) var(--sp-5);
+  border-color: var(--accent-line);
+  border-left: 2px solid var(--accent);
+}
+
+.df-guia-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-md);
+  color: var(--accent);
+  background: var(--accent-soft-c);
+}
+
+.df-guia h3 {
+  margin-bottom: var(--sp-1);
+  font-size: var(--fs-16);
+}
+
+.df-guia p {
+  font-size: var(--fs-13);
+  line-height: var(--lh-base);
+  color: var(--text-muted-c);
+}
+
+.df-guia .btn {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+@media (min-width: 900px) {
+  .df-guia {
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+  }
+
+  .df-guia .btn {
+    grid-column: auto;
+  }
+}
+
+.df-revisar {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  margin-top: var(--sp-1);
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-xs);
+  background: var(--warn-soft);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  color: var(--warn);
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+
+.df-revisar:hover {
+  border-color: var(--warn);
+}
+
+/* Checkbox com texto de apoio: o quadrado acompanha a primeira linha. */
+.df-check-topo {
+  align-items: flex-start;
+}
+
+.df-check-topo input {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.df-check-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-snug);
+  color: var(--text-muted-c);
+}
+
+/* —— Ranking: onde está o dinheiro ——————————————————————————————————— */
+.df-ranking {
+  padding: var(--sp-5);
+}
+
+.df-ranking-head h3 {
+  font-size: var(--fs-16);
+  margin-bottom: var(--sp-1);
+}
+
+.df-ranking-head p {
+  margin-bottom: var(--sp-4);
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+}
+
+.df-bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.df-bar-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-1);
+}
+
+.df-bar-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-xs);
+  background: var(--surface-sunken);
+  border: 1px solid var(--line-subtle);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted-c);
+}
+
+.df-bars li.top .df-bar-rank {
+  background: var(--accent-soft-c);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.df-bar-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.df-bar-copy strong {
+  display: block;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-bar-copy span {
+  font-size: var(--fs-12);
+  color: var(--text-faint);
+}
+
+.df-bar-valor {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.df-bar-track {
+  height: 6px;
+  margin-left: calc(22px + var(--sp-3));
+  border-radius: var(--r-full);
+  background: var(--line-subtle);
+  overflow: hidden;
+}
+
+.df-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--chart-2);
+}
+
+.df-bars li.top .df-bar-fill {
+  background: var(--chart-1);
+}
+
+/* —— Lista / grade ——————————————————————————————————————————————————— */
+.df-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-3);
+}
+
+.df-list-title {
+  font-size: var(--fs-16);
+}
+
+.df-vista > button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.df-table td.df-table-nome strong {
+  display: block;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.df-table td.df-table-nome span,
+.df-table-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-12);
+  font-weight: 400;
+  color: var(--text-muted-c);
+}
+
+.df-table-valor {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.df-table-sub.paid {
+  color: var(--pos);
+}
+
+.df-table .df-switch {
+  white-space: nowrap;
+}
+
+.df-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.df-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+}
+
+.df-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.df-card-top strong {
+  display: block;
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+
+.df-card-top p {
+  margin-top: 2px;
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+.df-card-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.df-card-valor {
+  font-size: var(--fs-20);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+}
+
+.df-card-valor span {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-12);
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+.df-card-vigencia {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.df-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 22px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-xs);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  color: var(--text-muted-c);
+}
+
+.df-chip.forever {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--accent-soft-c);
+}
+
+.df-chip.muted {
+  border-color: var(--line-subtle);
+  color: var(--text-faint);
+}
+
+.df-chip.paid {
+  color: var(--pos);
+  border-color: var(--pos-line);
+  background: var(--pos-soft);
+}
+
+/* —— Pagamento ——————————————————————————————————————————————————————— */
+.df-pay-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line-subtle);
+}
+
+.df-pay-row strong {
+  display: block;
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.df-pay-row p {
+  margin-top: 2px;
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+/* Interruptor "Pago" */
+.df-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  color: var(--text-muted-c);
+  cursor: pointer;
+  user-select: none;
+}
+
+.df-switch.disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: not-allowed;
+}
+
+.df-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.df-switch-track {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: var(--r-full);
+  background: var(--line-strong);
+  transition: background-color var(--dur-2) var(--ease-out);
+}
+
+.df-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--r-full);
+  background: var(--surface-raised);
+  box-shadow: var(--elev-1);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.df-switch input:checked + .df-switch-track {
+  background: var(--pos);
+}
+
+.df-switch input:checked + .df-switch-track::after {
+  transform: translateX(16px);
+}
+
+.df-switch input:focus-visible + .df-switch-track {
+  box-shadow: var(--focus-ring);
+}
+
+/* —— Histórico ——————————————————————————————————————————————————————— */
+.df-hist-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line-subtle);
+}
+
+.df-hist-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.df-hist-list strong {
+  display: block;
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.df-hist-list span {
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+.df-hist-list em {
+  font-style: normal;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .df-cards {
+    grid-template-columns: 1fr;
+  }
+}

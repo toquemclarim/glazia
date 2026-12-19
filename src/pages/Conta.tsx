@@ -1,14 +1,27 @@
-import { CalendarRange, Check, Eye, EyeOff, Loader2, Lock, Mail, Shield } from 'lucide-react'
+import {
+  CalendarRange,
+  Check,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  Shield,
+} from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { CorteMesField } from '../components/CorteMesField'
-import { alterarEmailConta, alterarPeriodoMes, alterarSenhaConta } from '../services/api'
+import { alterarPeriodoMes } from '../services/api'
 import { useApp } from '../context/AppContext'
+import { supabase, traduzirErroAuth } from '../lib/supabase'
 import {
   diaDaEscolha,
   escolhaDoDia,
   normalizarDiaInicio,
   type CorteEscolha,
 } from '../utils/periodo'
+import { GlaziaSpinner } from '../components/ui/GlaziaSpinner'
+import { PageHeader } from '../components/ui/PageHeader'
+
+const SENHA_MIN = 8
 
 function PasswordField({
   id,
@@ -54,7 +67,7 @@ function PasswordField({
 }
 
 export function Conta() {
-  const { usuario, aplicarSessao, atualizarUsuario } = useApp()
+  const { usuario, atualizarUsuario } = useApp()
   const inicial = escolhaDoDia(normalizarDiaInicio(usuario?.diaInicioPeriodo))
   const [corte, setCorte] = useState<CorteEscolha>(inicial.escolha)
   const [outroDia, setOutroDia] = useState(inicial.outro)
@@ -123,30 +136,43 @@ export function Conta() {
       setErroSenha('A confirmação da senha não confere')
       return
     }
-    if (senhaNova.length < 6) {
-      setErroSenha('A nova senha deve ter pelo menos 6 caracteres')
+    if (senhaNova.length < SENHA_MIN) {
+      setErroSenha(`A nova senha deve ter pelo menos ${SENHA_MIN} caracteres`)
       return
     }
 
     setSalvandoSenha(true)
     try {
-      const res = await alterarSenhaConta({
-        senhaAtual,
-        senhaNova,
-        confirmarSenha,
-      })
-      aplicarSessao(res.accessToken, res.usuario)
-      setOkSenha(res.mensagem)
+      const falha = await confirmarSenhaAtual(senhaAtual)
+      if (falha) {
+        setErroSenha(falha)
+        return
+      }
+      const { error } = await supabase.auth.updateUser({ password: senhaNova })
+      if (error) {
+        setErroSenha(traduzirErroAuth(error, 'Não foi possível alterar a senha'))
+        return
+      }
+      setOkSenha('Senha alterada. Use a nova senha no próximo login.')
       setSenhaAtual('')
       setSenhaNova('')
       setConfirmarSenha('')
-    } catch (cause) {
-      setErroSenha(
-        cause instanceof Error ? cause.message : 'Não foi possível alterar a senha',
-      )
     } finally {
       setSalvandoSenha(false)
     }
+  }
+
+  /** Confere a senha atual entrando de novo. Devolve a mensagem de erro, se houver. */
+  async function confirmarSenhaAtual(senha: string): Promise<string | null> {
+    if (!usuario?.email || !senha) return 'Informe a senha atual'
+    const { error } = await supabase.auth.signInWithPassword({
+      email: usuario.email,
+      password: senha,
+    })
+    if (!error) return null
+    return error.code === 'invalid_credentials'
+      ? 'Senha atual incorreta'
+      : traduzirErroAuth(error, 'Não foi possível conferir a senha atual')
   }
 
   const salvarEmail = async (e: FormEvent) => {
@@ -166,18 +192,25 @@ export function Conta() {
 
     setSalvandoEmail(true)
     try {
-      const res = await alterarEmailConta({
-        novoEmail: email,
-        senhaAtual: senhaEmail,
-      })
-      aplicarSessao(res.accessToken, res.usuario)
-      setOkEmail('E-mail de login/recuperação atualizado')
-      setSenhaEmail('')
-      setNovoEmail(res.usuario.email)
-    } catch (cause) {
-      setErroEmail(
-        cause instanceof Error ? cause.message : 'Não foi possível alterar o e-mail',
+      const falha = await confirmarSenhaAtual(senhaEmail)
+      if (falha) {
+        setErroEmail(falha)
+        return
+      }
+      // O Supabase manda o link de confirmação; o e-mail só muda depois dele.
+      // A API espelha o e-mail novo sozinha no próximo acesso.
+      const { error } = await supabase.auth.updateUser(
+        { email },
+        { emailRedirectTo: `${window.location.origin}/conta` },
       )
+      if (error) {
+        setErroEmail(traduzirErroAuth(error, 'Não foi possível alterar o e-mail'))
+        return
+      }
+      setOkEmail(
+        `Enviamos um link de confirmação para ${email}. O e-mail de login só muda depois que você confirmar.`,
+      )
+      setSenhaEmail('')
     } finally {
       setSalvandoEmail(false)
     }
@@ -185,24 +218,24 @@ export function Conta() {
 
   return (
     <div className="conta-page">
-      <header className="conta-intro fade-up">
-        <p className="section-title" style={{ marginBottom: '0.35rem' }}>
-          Sua conta
-        </p>
-        <h2 className="lanc-title">Configurações</h2>
-        <p className="lanc-subtitle">
-          Altere a senha, o e-mail de login e como a empresa fecha o mês.
-        </p>
-      </header>
+      <PageHeader
+        eyebrow="Sua conta"
+        title="Configurações"
+        description="Altere a senha, o e-mail de login e como a empresa fecha o mês."
+      />
 
       <section className="conta-profile glass fade-up">
-        <div className="conta-avatar">{usuario?.nome?.charAt(0) ?? 'U'}</div>
+        <div className="conta-avatar" aria-hidden="true">
+          {(usuario?.nome?.charAt(0) ?? 'U').toUpperCase()}
+        </div>
         <div>
           <strong>{usuario?.nomeCompleto || usuario?.nome}</strong>
           <p>
             {usuario?.cargo} · {usuario?.email}
           </p>
-          <p className="conta-meta">Empresa {usuario?.empresaId}</p>
+          <p className="conta-meta">
+            {usuario?.empresaNome || `Empresa ${usuario?.empresaId ?? ''}`}
+          </p>
         </div>
       </section>
 
@@ -241,7 +274,7 @@ export function Conta() {
         <button type="submit" className="btn btn-accent" disabled={salvandoCorte}>
           {salvandoCorte ? (
             <>
-              <Loader2 className="spin" size={16} /> Salvando…
+              <GlaziaSpinner size={16} /> Salvando…
             </>
           ) : (
             'Salvar mês da análise'
@@ -294,7 +327,8 @@ export function Conta() {
           />
 
           <div className="conta-hint">
-            <Shield size={14} /> Mínimo de 6 caracteres · armazenada como hash
+            <Shield size={14} /> Mínimo de {SENHA_MIN} caracteres, misturando
+            letras e números
           </div>
 
           {erroSenha && <p className="lanc-error">{erroSenha}</p>}
@@ -307,7 +341,7 @@ export function Conta() {
           <button type="submit" className="btn btn-accent" disabled={salvandoSenha}>
             {salvandoSenha ? (
               <>
-                <Loader2 className="spin" size={16} /> Salvando…
+                <GlaziaSpinner size={16} /> Salvando…
               </>
             ) : (
               'Salvar nova senha'
@@ -367,7 +401,7 @@ export function Conta() {
           <button type="submit" className="btn btn-accent" disabled={salvandoEmail}>
             {salvandoEmail ? (
               <>
-                <Loader2 className="spin" size={16} /> Salvando…
+                <GlaziaSpinner size={16} /> Salvando…
               </>
             ) : (
               'Salvar e-mail'

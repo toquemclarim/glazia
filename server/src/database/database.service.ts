@@ -51,13 +51,17 @@ export class DatabaseService implements OnModuleDestroy, Queryable {
       { infer: true },
     );
 
+    const databaseUrl = this.config.get('DATABASE_URL', { infer: true });
+    // Postgres local (testes) não fala TLS.
+    const semTls = /[?&]sslmode=disable\b/.test(databaseUrl);
+
     this.pool = new Pool({
-      connectionString: this.config.get('DATABASE_URL', { infer: true }),
+      connectionString: databaseUrl,
       max: this.config.get('DB_POOL_MAX', { infer: true }),
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 15_000,
       application_name: 'glazia-api',
-      ssl: { rejectUnauthorized },
+      ssl: semTls ? false : { rejectUnauthorized },
     });
 
     this.pool.on('error', (error) => {

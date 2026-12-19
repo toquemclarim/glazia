@@ -1,0 +1,197 @@
+/* ==========================================================================
+   Botões
+   Tamanhos: .btn-sm 30 · .btn 36 · .btn-lg 44
+   Variantes: primary (= accent), secondary, ghost, danger, link, icon
+   Estados: hover, active, focus-visible, disabled, aria-busy
+   ========================================================================== */
+
+.btn {
+  --btn-h: var(--ctl-h-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  height: var(--btn-h);
+  min-height: var(--btn-h);
+  padding: 0 var(--sp-4);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  font-family: var(--font-ui);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  text-decoration: none;
+  user-select: none;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+.btn:active:not(:disabled):not([aria-disabled='true']) {
+  transform: translateY(1px);
+}
+
+.btn:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  opacity: var(--state-disabled-opacity);
+  cursor: not-allowed;
+}
+
+.btn[aria-busy='true'] {
+  cursor: progress;
+}
+
+.btn-sm {
+  --btn-h: var(--ctl-h-sm);
+  padding: 0 var(--sp-3);
+  gap: 6px;
+  font-size: var(--fs-12);
+}
+
+.btn-lg {
+  --btn-h: var(--ctl-h-lg);
+  padding: 0 var(--sp-5);
+  font-size: var(--fs-14);
+}
+
+.btn-block {
+  width: 100%;
+}
+
+/* Primária: a única cor cheia da interface. */
+.btn-primary,
+.btn-accent {
+  background: var(--action-bg);
+  color: var(--action-fg);
+}
+
+.btn-primary:hover:not(:disabled),
+.btn-accent:hover:not(:disabled) {
+  background: var(--action-bg-hover);
+}
+
+.btn-primary:active:not(:disabled),
+.btn-accent:active:not(:disabled) {
+  background: var(--action-bg-active);
+}
+
+.btn-secondary {
+  background: var(--surface-raised);
+  border-color: var(--line-strong);
+  color: var(--text-strong);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--state-hover);
+  border-color: var(--accent-line);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: var(--line-default);
+  color: var(--text-default);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--state-hover);
+  border-color: var(--line-strong);
+  color: var(--text-strong);
+}
+
+.btn-ghost:active:not(:disabled) {
+  background: var(--state-active);
+}
+
+.btn-danger {
+  background: var(--neg-soft);
+  border-color: var(--neg-line);
+  color: var(--neg);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--neg);
+  border-color: var(--neg);
+  color: var(--surface-base);
+}
+
+.btn-link {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  color: var(--accent-c);
+  font-weight: 600;
+}
+
+.btn-link:hover:not(:disabled) {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Ícone: quadrado do tamanho do controle. */
+.btn-icon {
+  width: var(--ctl-h-md);
+  height: var(--ctl-h-md);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-sm);
+  color: var(--text-muted-c);
+  background: transparent;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+
+.btn-icon:hover:not(:disabled) {
+  background: var(--state-hover);
+  border-color: var(--line-strong);
+  color: var(--text-strong);
+}
+
+.btn-icon:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.btn-icon:disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: not-allowed;
+}
+
+.btn-icon.sm {
+  width: var(--ctl-h-sm);
+  height: var(--ctl-h-sm);
+}
+
+.btn-icon.quiet {
+  border-color: transparent;
+}
+
+/* Ação destrutiva em ícone (excluir, cancelar contrato). */
+.btn-icon.danger:hover:not(:disabled) {
+  color: var(--neg);
+  background: var(--neg-soft);
+  border-color: transparent;
+}
+
+/* Grupo de botões encostados */
+.btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}

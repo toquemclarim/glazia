@@ -198,6 +198,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
     if (bootstrapping || welcomeAutoRef.current) return
     if (!usuario || usuario.cargo === 'PLATFORM') return
     if (usuario.deveTrocarSenha) return
+    if (usuario.onboardingPendente) return
     if (wasWelcomeCompleted(usuario.idUser)) return
     welcomeAutoRef.current = true
     window.setTimeout(() => {

@@ -11,8 +11,6 @@ import type {
   CriarClientePayload,
   CriarCustoPayload,
   CriarDespesaFixaPayload,
-  CriarUsuarioEquipePayload,
-  CriarUsuarioEquipeResponse,
   CriarVendaPayload,
   CustoEstoqueDetalhe,
   CustoEstoqueResumo,
@@ -21,6 +19,8 @@ import type {
   DespesaFixaCadastro,
   EmpresaPlatform,
   HistoricoPagamentoItem,
+  MatrizPermissoes,
+  MatrizPermissoesResposta,
   PainelSocios,
   PlatformResumo,
   PlanoAssinatura,
@@ -37,6 +37,7 @@ import type {
   CalendarioVendas,
 } from '../types'
 import { coresDimPadrao } from '../utils/coresVenda'
+import { supabase } from '../lib/supabase'
 
 // Em dev, IPv4 explícito — `localhost` pode ir para ::1 e a API só escuta em 0.0.0.0.
 const rawApiUrl =
@@ -56,18 +57,10 @@ function joinApiUrl(path: string): string {
   return query ? `${root}${cleanPath}?${query}` : `${root}${cleanPath}`
 }
 
-export const TOKEN_STORAGE_KEY = 'glazia-jwt-token'
-
-export function getAccessToken(): string | null {
-  return localStorage.getItem(TOKEN_STORAGE_KEY)
-}
-
-export function setAccessToken(token: string | null) {
-  if (!token) {
-    localStorage.removeItem(TOKEN_STORAGE_KEY)
-    return
-  }
-  localStorage.setItem(TOKEN_STORAGE_KEY, token)
+/** Token da sessão do Supabase, lido na hora: o supabase-js renova sozinho. */
+async function tokenAtual(): Promise<string | null> {
+  const { data } = await supabase.auth.getSession()
+  return data.session?.access_token ?? null
 }
 
 async function apiRequest<T>(
@@ -86,7 +79,7 @@ async function apiRequest<T>(
   }
 
   if (authenticated) {
-    const token = getAccessToken()
+    const token = await tokenAtual()
     if (!token) {
       throw new Error('Sessão expirada. Entre novamente.')
     }
@@ -94,29 +87,23 @@ async function apiRequest<T>(
   }
 
   const url = joinApiUrl(path)
-  // #region agent log
-  fetch('http://127.0.0.1:7389/ingest/5ef280fb-60e2-4c62-90b6-54c77d63ccfa',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'3268ca'},body:JSON.stringify({sessionId:'3268ca',runId:'pre-fix',hypothesisId:'A-D',location:'src/services/api.ts:apiRequest',message:'api request start',data:{url,method:init.method??'GET',dev:import.meta.env.DEV,origin:typeof location!=='undefined'?location.origin:null,apiUrl:API_URL},timestamp:Date.now()})}).catch(()=>{});
-  // #endregion
   let response: Response
   try {
     response = await fetch(url, {
       ...init,
       headers,
     })
-  } catch (error) {
-    const falha = error instanceof Error ? error : new Error(String(error))
-    // #region agent log
-    fetch('http://127.0.0.1:7389/ingest/5ef280fb-60e2-4c62-90b6-54c77d63ccfa',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'3268ca'},body:JSON.stringify({sessionId:'3268ca',runId:'pre-fix',hypothesisId:'A-C',location:'src/services/api.ts:apiRequest:catch',message:'api fetch failed',data:{url,name:falha.name,message:falha.message},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
+  } catch {
     throw new Error(
       'Não foi possível conectar à API. Verifique se o servidor está no ar.',
     )
   }
 
   if (!response.ok) {
-    // Sessão revalidada no servidor: token inválido/usuário inativo → limpa local.
+    // Token inválido, usuário desativado ou sem acesso ao Glazia: encerra a
+    // sessão do Supabase; o AppContext ouve o SIGNED_OUT e volta ao login.
     if (authenticated && response.status === 401) {
-      setAccessToken(null)
+      void supabase.auth.signOut({ scope: 'local' })
     }
     const body = (await response.json().catch(() => null)) as {
       message?: string | string[]
@@ -144,25 +131,6 @@ async function apiRequest<T>(
   return response.json() as Promise<T>
 }
 
-export interface LoginResponse {
-  accessToken: string
-  usuario: Usuario
-}
-
-export async function loginApi(
-  email: string,
-  password: string,
-): Promise<LoginResponse> {
-  return apiRequest<LoginResponse>(
-    '/auth/login',
-    {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    },
-    false,
-  )
-}
-
 export type SignupPayload = {
   nomeFantasia: string
   razaoSocial?: string
@@ -177,8 +145,9 @@ export type SignupPayload = {
   diaInicioPeriodo: number
 }
 
-export async function signupApi(payload: SignupPayload): Promise<LoginResponse> {
-  return apiRequest<LoginResponse>(
+/** A conta só entra depois de confirmar o e-mail (o Supabase manda o link). */
+export async function signupApi(payload: SignupPayload) {
+  return apiRequest<{ ok: true; email: string; confirmacaoPendente: true }>(
     '/auth/signup',
     {
       method: 'POST',
@@ -203,6 +172,34 @@ export async function informarSaldoCaixaInicial(saldoCaixaInicial: number) {
     method: 'PATCH',
     body: JSON.stringify({ saldoCaixaInicial }),
   })
+}
+
+/* —— Assistente de primeiro acesso (Diretor) —— */
+
+export type SalvarOnboardingPayload = {
+  diaInicioPeriodo: number
+  inicioTipo: 'hoje' | 'periodo'
+  /** YYYY-MM do período cujo primeiro dia é o início (inicioTipo = periodo). */
+  inicioMes?: string
+  saldoCaixaInicial: number
+}
+
+export async function salvarOnboarding(payload: SalvarOnboardingPayload) {
+  return apiRequest<{
+    diaInicioPeriodo: number
+    analiseInicio: string
+    saldoCaixaInicial: number
+  }>('/conta/onboarding', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function concluirOnboarding() {
+  return apiRequest<{ onboardingConcluidoEm: string | null }>(
+    '/conta/onboarding/concluir',
+    { method: 'POST' },
+  )
 }
 
 export async function obterUsuario(): Promise<Usuario> {
@@ -248,6 +245,8 @@ export async function obterPainelSocios(mes?: string): Promise<PainelSocios> {
 export async function marcarContaRecebida(
   idTransacao: string,
   valorRecebido?: number,
+  /** YYYY-MM-DD; vazio = hoje. */
+  dataRecebimento?: string,
 ) {
   return apiRequest<{
     idTransacao: string
@@ -260,9 +259,10 @@ export async function marcarContaRecebida(
     `/analytics/contas-a-receber/${encodeURIComponent(idTransacao)}/marcar-recebido`,
     {
       method: 'POST',
-      body: JSON.stringify(
-        valorRecebido != null ? { valorRecebido } : {},
-      ),
+      body: JSON.stringify({
+        ...(valorRecebido != null ? { valorRecebido } : {}),
+        ...(dataRecebimento ? { dataRecebimento } : {}),
+      }),
     },
   )
 }
@@ -275,29 +275,9 @@ export async function obterQuantidadeProduto(
   return apiRequest<QuantidadeProdutoResponse>(withMes(base, mes))
 }
 
-export async function alterarSenhaConta(payload: {
-  senhaAtual: string
-  senhaNova: string
-  confirmarSenha: string
-}) {
-  return apiRequest<{
-    accessToken: string
-    usuario: Usuario
-    mensagem: string
-  }>('/conta/senha', {
-    method: 'PATCH',
-    body: JSON.stringify(payload),
-  })
-}
-
-export async function alterarEmailConta(payload: {
-  novoEmail: string
-  senhaAtual: string
-}) {
-  return apiRequest<{ accessToken: string; usuario: Usuario }>('/conta/email', {
-    method: 'PATCH',
-    body: JSON.stringify(payload),
-  })
+/** Convidado definiu a senha no Supabase: libera o uso normal. Devolve o /me. */
+export async function marcarSenhaDefinida() {
+  return apiRequest<Usuario>('/conta/senha-definida', { method: 'POST' })
 }
 
 /* —— Platform Ops (dono do SaaS) —— */
@@ -327,7 +307,6 @@ export async function criarPlatformEmpresa(payload: {
   observacao?: string
   diretorNome: string
   diretorEmail: string
-  diretorSenhaTemporaria: string
   comCustosIniciais?: boolean
 }) {
   return apiRequest<{
@@ -338,7 +317,8 @@ export async function criarPlatformEmpresa(payload: {
       nomeCompleto: string
       cargo: string
     }
-    senhaTemporaria: string
+    /** O Diretor recebe o convite neste e-mail e define a própria senha. */
+    conviteEnviadoPara: string
     custosIniciais?: number
   }>('/platform/empresas', {
     method: 'POST',
@@ -386,13 +366,47 @@ export async function listarEquipe(): Promise<UsuarioEquipe[]> {
   return apiRequest<UsuarioEquipe[]>('/equipe/usuarios')
 }
 
-export async function criarUsuarioEquipe(
-  payload: CriarUsuarioEquipePayload,
-): Promise<CriarUsuarioEquipeResponse> {
-  return apiRequest<CriarUsuarioEquipeResponse>('/equipe/usuarios', {
-    method: 'POST',
-    body: JSON.stringify(payload),
+/** Convite por e-mail (Supabase Auth): a pessoa define a própria senha pelo link. */
+export async function convidarUsuarioEquipe(payload: {
+  email: string
+  nomeCompleto: string
+  cargo: 'ADM' | 'SOCIO' | 'VENDAS'
+}) {
+  return apiRequest<{ usuario: UsuarioEquipe; conviteEnviadoPara: string }>(
+    '/equipe/usuarios',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+/** Convite vencido (o link vale 1 hora) ou perdido: manda outro e-mail. */
+export async function reenviarConviteEquipe(idUser: string) {
+  return apiRequest<{ conviteEnviadoPara: string }>(
+    `/equipe/usuarios/${encodeURIComponent(idUser)}/reenviar-convite`,
+    { method: 'POST' },
+  )
+}
+
+/** Grade cargo × módulo (só o Diretor). */
+export async function obterMatrizPermissoes() {
+  return apiRequest<MatrizPermissoesResposta>('/equipe/permissoes')
+}
+
+/** Pode mandar só as células que mudaram. */
+export async function salvarMatrizPermissoes(matriz: MatrizPermissoes) {
+  return apiRequest<MatrizPermissoesResposta>('/equipe/permissoes', {
+    method: 'PUT',
+    body: JSON.stringify({ matriz }),
   })
+}
+
+export async function restaurarPermissoesPadrao() {
+  return apiRequest<MatrizPermissoesResposta>(
+    '/equipe/permissoes/restaurar-padrao',
+    { method: 'POST' },
+  )
 }
 
 export async function alterarAtivoUsuarioEquipe(
@@ -684,7 +698,12 @@ export async function listarProximosVencimentos(dias = 5) {
   }>(`/despesas-fixas/proximos-vencimentos?dias=${dias}`)
 }
 
-export async function marcarDespesaPaga(id: string, idTransacao?: string) {
+export async function marcarDespesaPaga(
+  id: string,
+  idTransacao?: string,
+  /** YYYY-MM-DD; vazio = hoje. */
+  dataPagamento?: string,
+) {
   return apiRequest<{
     idPagamento: string
     dataPagamento: string
@@ -693,7 +712,10 @@ export async function marcarDespesaPaga(id: string, idTransacao?: string) {
     mensagem: string
   }>(`/despesas-fixas/${encodeURIComponent(id)}/marcar-pago`, {
     method: 'POST',
-    body: JSON.stringify(idTransacao ? { idTransacao } : {}),
+    body: JSON.stringify({
+      ...(idTransacao ? { idTransacao } : {}),
+      ...(dataPagamento ? { dataPagamento } : {}),
+    }),
   })
 }
 
@@ -705,7 +727,9 @@ export async function historicoPagamentosDespesa(id: string) {
 }
 
 export async function criarDespesaFixa(payload: CriarDespesaFixaPayload) {
-  return apiRequest<DespesaFixaCadastro & { mensagem: string }>(
+  return apiRequest<
+    DespesaFixaCadastro & { mensagem: string; parcelasRetroativasPagas?: number }
+  >(
     '/despesas-fixas',
     {
       method: 'POST',

@@ -1,0 +1,404 @@
+/* ==========================================================================
+   Overlays — modal, drawer, popover/dropdown, toast.
+   Vidro de verdade: só aqui e na moldura (sidebar/topbar).
+   ========================================================================== */
+
+.overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-6);
+  background: var(--scrim);
+  animation: ui-fade var(--dur-2) var(--ease-out);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 48px);
+  overflow: hidden;
+  background: var(--overlay-bg-strong);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-lg);
+  box-shadow: var(--elev-3), var(--overlay-edge);
+  animation: ui-pop var(--dur-2) var(--ease-out);
+}
+
+.dialog.sm {
+  width: min(420px, 100%);
+}
+
+.dialog.lg {
+  width: min(760px, 100%);
+}
+
+.dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-5) var(--sp-6) var(--sp-4);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.dialog-head h2,
+.dialog-head h3 {
+  font-size: var(--fs-18);
+  font-weight: 600;
+}
+
+.dialog-head p {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+}
+
+.dialog-body {
+  padding: var(--sp-5) var(--sp-6);
+  overflow-y: auto;
+}
+
+.dialog-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  padding: var(--sp-4) var(--sp-6);
+  border-top: 1px solid var(--line-subtle);
+}
+
+/* Drawer lateral: cabeçalho fixo, corpo rola, rodapé fixo de ações. */
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-drawer);
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 100%);
+  background: var(--overlay-bg-strong);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border-left: 1px solid var(--line-default);
+  box-shadow: var(--elev-3), var(--overlay-edge);
+  animation: ui-drawer var(--dur-3) var(--ease-glass);
+}
+
+/* —— Popover / dropdown ————————————————————————————————————————————— */
+.popover,
+.menu {
+  z-index: var(--z-dropdown);
+  min-width: 200px;
+  padding: var(--sp-1);
+  background: var(--surface-raised);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-md);
+  box-shadow: var(--elev-2);
+  animation: ui-pop var(--dur-1) var(--ease-out);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  height: 34px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-13);
+  color: var(--text-default);
+  text-align: left;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--state-hover);
+  color: var(--text-strong);
+  box-shadow: none;
+}
+
+.menu-item svg {
+  color: var(--text-muted-c);
+}
+
+.menu-item.danger {
+  color: var(--neg);
+}
+
+.menu-item.danger svg {
+  color: var(--neg);
+}
+
+.menu-sep {
+  height: 1px;
+  margin: var(--sp-1) 0;
+  background: var(--line-subtle);
+}
+
+/* —— Toast ———————————————————————————————————————————————————————— */
+.toast-region {
+  position: fixed;
+  right: var(--sp-6);
+  bottom: var(--sp-6);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sp-2);
+  pointer-events: none;
+}
+
+.toast {
+  --tone: var(--info);
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 280px;
+  max-width: 420px;
+  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
+  background: var(--overlay-bg-strong);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border: 1px solid var(--line-default);
+  border-left: 2px solid var(--tone);
+  border-radius: var(--r-md);
+  box-shadow: var(--elev-3), var(--overlay-edge);
+  font-size: var(--fs-13);
+  color: var(--text-default);
+  animation: ui-pop var(--dur-2) var(--ease-out);
+}
+
+.toast[data-tone='pos'] {
+  --tone: var(--pos);
+}
+
+.toast[data-tone='neg'] {
+  --tone: var(--neg);
+}
+
+.toast[data-tone='warn'] {
+  --tone: var(--warn);
+}
+
+.toast-icon {
+  display: inline-flex;
+  color: var(--tone);
+}
+
+.toast-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast-body strong {
+  display: block;
+  font-weight: 600;
+}
+
+.toast-body span {
+  color: var(--text-muted-c);
+  font-size: var(--fs-12);
+}
+
+@media (max-width: 560px) {
+  .overlay-backdrop {
+    padding: var(--sp-3);
+    align-items: flex-end;
+  }
+
+  .toast-region {
+    left: var(--sp-3);
+    right: var(--sp-3);
+    bottom: var(--sp-3);
+  }
+
+  .toast {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+/* ==========================================================================
+   Diálogos das telas de negócio (df-*). Mesma base do .dialog/.drawer:
+   vidro de overlay, raio lg, entrada por escala. As classes antigas
+   continuam no JSX; só a apresentação foi unificada aqui.
+   ========================================================================== */
+
+.df-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  justify-content: flex-end;
+  background: var(--scrim);
+  animation: ui-fade var(--dur-2) var(--ease-out);
+}
+
+.df-drawer,
+.df-confirm,
+.equipe-modal {
+  background: var(--overlay-bg-strong);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border: 1px solid var(--line-default);
+  box-shadow: var(--elev-3), var(--overlay-edge);
+}
+
+/* Gaveta lateral */
+.df-drawer {
+  width: min(480px, 100%);
+  height: 100%;
+  padding: var(--sp-5) var(--sp-6);
+  overflow-y: auto;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  animation: ui-drawer var(--dur-3) var(--ease-glass);
+}
+
+/* Gaveta usada como modal centralizado (cadastro de cliente) */
+.df-drawer.cliente-drawer {
+  width: min(640px, calc(100% - 2rem));
+  height: auto;
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  border-width: 1px;
+  border-radius: var(--r-lg);
+  animation: ui-pop var(--dur-2) var(--ease-out);
+}
+
+.df-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin: calc(var(--sp-5) * -1) calc(var(--sp-6) * -1) var(--sp-5);
+  padding: var(--sp-5) var(--sp-6) var(--sp-4);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.df-drawer-head h3 {
+  font-size: var(--fs-18);
+  font-weight: 600;
+  margin-bottom: var(--sp-1);
+}
+
+.df-drawer-head p {
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+  line-height: var(--lh-snug);
+}
+
+.df-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.df-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.df-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.df-form-erro {
+  color: var(--neg);
+  font-size: var(--fs-13);
+}
+
+/* Confirmação centralizada */
+.df-confirm,
+.equipe-modal {
+  width: min(420px, calc(100% - 2rem));
+  margin: auto;
+  padding: var(--sp-5) var(--sp-6);
+  border-radius: var(--r-lg);
+  animation: ui-pop var(--dur-2) var(--ease-out);
+}
+
+.df-confirm-wide {
+  width: min(460px, calc(100% - 2rem));
+}
+
+.equipe-modal {
+  width: min(480px, calc(100% - 2rem));
+}
+
+.df-confirm h3 {
+  font-size: var(--fs-18);
+  font-weight: 600;
+  margin-bottom: var(--sp-2);
+}
+
+.df-confirm p {
+  font-size: var(--fs-14);
+  color: var(--text-muted-c);
+  line-height: var(--lh-snug);
+  margin-bottom: var(--sp-4);
+}
+
+.df-confirm p strong {
+  color: var(--text-strong);
+}
+
+.df-confirm-field {
+  margin-bottom: var(--sp-4);
+}
+
+.df-confirm-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.df-confirm-stack .btn {
+  width: 100%;
+}
+
+.df-confirm-foot {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line-subtle);
+}
+
+.df-confirm-saldo {
+  font-size: var(--fs-13);
+  color: var(--text-default);
+  margin: calc(var(--sp-2) * -1) 0 var(--sp-4);
+}
+
+.df-confirm .lanc-error {
+  margin-top: var(--sp-3);
+}
+
+
+@media (max-width: 860px) {
+  .df-form-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .df-confirm,
+  .equipe-modal,
+  .df-drawer.cliente-drawer {
+    width: 100%;
+    margin: auto 0 0;
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
+  }
+}

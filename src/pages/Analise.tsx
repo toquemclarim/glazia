@@ -1,21 +1,42 @@
-import { Check, Loader2 } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts'
 import { ExportButtons } from '../components/ExportButtons'
+import { ChartTooltip } from '../components/ui/ChartTooltip'
+import { DeltaBadge } from '../components/ui/DeltaBadge'
+import { GlaziaSpinner } from '../components/ui/GlaziaSpinner'
+import { KpiCard } from '../components/ui/KpiCard'
+import { PageHeader } from '../components/ui/PageHeader'
+import { StatusBadge } from '../components/ui/StatusBadge'
+import { useToast } from '../components/ui/toast-context'
 import { useApp } from '../context/AppContext'
-import { useTheme } from '../context/ThemeContext'
-import { marcarContaRecebida, obterPainelSocios, informarSaldoCaixaInicial } from '../services/api'
+import {
+  BAR_MAX,
+  BAR_RADIUS_H,
+  BAR_RADIUS_V,
+  eixo,
+  formatEixoBRL,
+  useChartTheme,
+} from '../lib/chartTheme'
+import { mesAnterior, variacaoPercentual } from '../lib/comparativo'
+import {
+  informarSaldoCaixaInicial,
+  marcarContaRecebida,
+  obterPainelSocios,
+  obterResultado,
+} from '../services/api'
 import { onTourAction } from '../tour/events'
-import type { ContaAReceberItem, PainelSocios } from '../types'
+import type { ContaAReceberItem, PainelSocios, ResultadoMensal } from '../types'
 import {
   capitalize,
   formatCurrency,
@@ -24,6 +45,7 @@ import {
 } from '../utils/format'
 import {
   formatDiaCurto,
+  hojeLocalIso,
   mesAtualComercial,
   normalizarDiaInicio,
   periodoDoMes,
@@ -33,11 +55,6 @@ import {
 } from '../utils/periodo'
 import { caixaExibidoPositivo, temPosicaoCaixa, valorCaixaExibido } from '../utils/caixaPosicao'
 import { rotuloTipoCor } from '../utils/coresVenda'
-
-const BRONZE = '#c9a06a'
-const BRONZE_DEEP = '#8a7355'
-const SUCCESS = '#2d9f6f'
-const DANGER = '#c45c4a'
 
 /** 6 meses passados + atual + 6 futuros (ordem cronológica). */
 function monthOptions() {
@@ -54,40 +71,20 @@ function monthOptions() {
   return meses
 }
 
-function ChartTooltip({
-  active,
-  payload,
-  label,
-}: {
-  active?: boolean
-  payload?: { name: string; value: number; color: string }[]
-  label?: string
-}) {
-  if (!active || !payload?.length) return null
-  return (
-    <div
-      style={{
-        background: 'var(--bg-panel-solid)',
-        border: '1px solid var(--border)',
-        borderRadius: 8,
-        padding: '0.65rem 0.85rem',
-        fontSize: '0.8rem',
-        boxShadow: 'var(--shadow)',
-      }}
-    >
-      {label && <div style={{ fontWeight: 600, marginBottom: 4 }}>{label}</div>}
-      {payload.map((item) => (
-        <div key={item.name} style={{ color: item.color, marginTop: 2 }}>
-          {item.name}: {formatCurrency(item.value)}
-        </div>
-      ))}
-    </div>
-  )
+function formatData(iso: string) {
+  return iso.split('-').reverse().join('/')
 }
 
 export function Analise() {
-  const { error: authError, usuario, podeGestaoFinanceira, atualizarUsuario } = useApp()
-  const { theme } = useTheme()
+  const {
+    error: authError,
+    usuario,
+    podeVerCaixa,
+    podeEditarCaixa,
+    atualizarUsuario,
+  } = useApp()
+  const chart = useChartTheme()
+  const toast = useToast()
   const diaInicio = normalizarDiaInicio(usuario?.diaInicioPeriodo)
   const analiseInicio = usuario?.analiseInicio ?? null
   const meses = useMemo(
@@ -99,6 +96,7 @@ export function Analise() {
   )
   const [mes, setMes] = useState(() => mesAtualComercial(diaInicio))
   const [painel, setPainel] = useState<PainelSocios | null>(null)
+  const [anterior, setAnterior] = useState<ResultadoMensal | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [confirmReceber, setConfirmReceber] =
@@ -107,6 +105,8 @@ export function Analise() {
   const [valorMenor, setValorMenor] = useState('')
   const [erroReceber, setErroReceber] = useState<string | null>(null)
   const [recebendoId, setRecebendoId] = useState<string | null>(null)
+  /** Dia em que o dinheiro entrou; padrão hoje. */
+  const [dataRecebimento, setDataRecebimento] = useState(() => hojeLocalIso())
   const [editandoSaldo, setEditandoSaldo] = useState(false)
   const [textoSaldo, setTextoSaldo] = useState('')
   const [erroSaldo, setErroSaldo] = useState<string | null>(null)
@@ -115,10 +115,10 @@ export function Analise() {
     'off' | 'escolher' | 'menor'
   >('off')
 
-  const podeReceber =
-    usuario?.cargo === 'DIRETOR'
+  const podeReceber = podeEditarCaixa
 
   const abrirReceber = (item: ContaAReceberItem) => {
+    setDataRecebimento(hojeLocalIso())
     setConfirmReceber(item)
     setReceberModo('escolher')
     setValorMenor('')
@@ -153,6 +153,21 @@ export function Analise() {
     void carregar()
   }, [carregar])
 
+  // Base de comparação: o resultado do mês anterior (só leitura).
+  useEffect(() => {
+    let active = true
+    obterResultado(mesAnterior(mes))
+      .then((res) => {
+        if (active) setAnterior(res)
+      })
+      .catch(() => {
+        if (active) setAnterior(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [mes])
+
   useEffect(() => {
     return onTourAction((action) => {
       if (action === 'reset-feature-demo') {
@@ -172,7 +187,20 @@ export function Analise() {
     setRecebendoId(confirmReceber.idTransacao)
     setErroReceber(null)
     try {
-      await marcarContaRecebida(confirmReceber.idTransacao, valorRecebido)
+      const hoje = hojeLocalIso()
+      await marcarContaRecebida(
+        confirmReceber.idTransacao,
+        valorRecebido,
+        dataRecebimento && dataRecebimento !== hoje ? dataRecebimento : undefined,
+      )
+      const quem =
+        confirmReceber.cliente ||
+        textoSemCodigoInterno(confirmReceber.descricao) ||
+        'Parcela'
+      toast.success(
+        'Recebimento registrado',
+        `${quem} · ${formatCurrency(valorRecebido ?? confirmReceber.valorPrevisto)}`,
+      )
       fecharReceber()
       await carregar()
     } catch (cause) {
@@ -229,10 +257,6 @@ export function Analise() {
     }
   }
 
-  const gridStroke =
-    theme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(40,32,24,0.1)'
-  const tickFill = theme === 'dark' ? '#b8b0a6' : '#6a6158'
-
   const resultado = painel?.resultado
   const rentabilidade = painel?.rentabilidade
   const custosFixos = painel?.custosFixos
@@ -249,84 +273,75 @@ export function Analise() {
     ? rotuloComPeriodo(painel.mes, painel.periodo)
     : rotuloPeriodo(mes, diaInicio)
 
+  // Comparação só faz sentido para mês realizado.
+  const comparar = !ehProjecao && anterior
+  const deltaLabel = 'vs. mês anterior'
+
+  // Cor por papel, não por categoria: receita em bronze, custos em taupe.
   const confrontoData = [
-    { nome: 'Faturamento', valor: resultado?.faturamento ?? 0, fill: SUCCESS },
+    { nome: 'Faturamento', valor: resultado?.faturamento ?? 0, fill: chart.receita },
     {
       nome: 'Custos variáveis',
       valor: resultado?.custosVariaveis ?? 0,
-      fill: DANGER,
+      fill: chart.custo,
     },
-    { nome: 'Custos fixos', valor: resultado?.custosFixos ?? 0, fill: BRONZE },
+    { nome: 'Custos fixos', valor: resultado?.custosFixos ?? 0, fill: chart.custo },
   ]
 
+  const corLucro = (valor: number) => (valor < 0 ? chart.negativo : chart.receita)
+  const temNegativo = (lista?: { lucro: number }[]) =>
+    (lista ?? []).some((item) => item.lucro < 0)
+
   return (
-    <div>
-      <div className="toolbar fade-up">
-        <p
-          style={{
-            color: 'var(--text-muted)',
-            fontSize: '0.9rem',
-            maxWidth: 480,
-          }}
-        >
-          Análise do mês (o que foi vendido) e fluxo de caixa (o que entrou e
-          saiu de dinheiro) — são leituras diferentes.
-        </p>
-        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-          <ExportButtons painel={painel} disabled={loading || !painel} />
-          <div className="month-select" data-tour="analise-mes">
-            <label
-              htmlFor="mes"
-              style={{
-                fontSize: '0.75rem',
-                fontWeight: 600,
-                letterSpacing: '0.06em',
-                textTransform: 'uppercase',
-                color: 'var(--text-muted)',
-              }}
-            >
-              Mês
-            </label>
-            <select
-              id="mes"
-              value={mes}
-              onChange={(event) => setMes(event.target.value)}
-            >
-              {meses.map((item) => {
-                const futuro = item > mesAtual
-                return (
-                  <option key={item} value={item}>
-                    {rotuloPeriodo(item, diaInicio)}
-                    {futuro ? ' · projeção' : item === mesAtual ? ' · atual' : ''}
-                  </option>
-                )
-              })}
-            </select>
-          </div>
-        </div>
-      </div>
+    <div className="analise">
+      <PageHeader
+        eyebrow={rotuloMes}
+        title="Análise financeira"
+        description="Análise do mês (o que foi vendido) e fluxo de caixa (o que entrou e saiu de dinheiro) — são leituras diferentes."
+        actions={
+          <>
+            <div className="month-select" data-tour="analise-mes">
+              <label htmlFor="mes" className="sr-only">
+                Mês
+              </label>
+              <select
+                id="mes"
+                value={mes}
+                onChange={(event) => setMes(event.target.value)}
+              >
+                {meses.map((item) => {
+                  const futuro = item > mesAtual
+                  return (
+                    <option key={item} value={item}>
+                      {rotuloPeriodo(item, diaInicio)}
+                      {futuro ? ' · projeção' : item === mesAtual ? ' · atual' : ''}
+                    </option>
+                  )
+                })}
+              </select>
+            </div>
+            <ExportButtons painel={painel} disabled={loading || !painel} />
+          </>
+        }
+      />
 
       {(error || authError) && (
-        <div className="glass" style={{ padding: '1rem', marginBottom: '1rem', color: 'var(--danger)' }}>
+        <div className="notice analise-aviso" data-tone="neg" role="alert">
           {error || authError}
         </div>
       )}
 
       {loading && (
-        <div className="glass" style={{ padding: '1rem', marginBottom: '1rem' }}>
-          Carregando indicadores…
+        <div className="glass loading-inline analise-aviso">
+          <GlaziaSpinner size={20} /> Carregando indicadores…
         </div>
       )}
 
       {ehProjecao && visaoMes && (
         <section className="analise-projecao glass fade-up">
           <header>
-            <p className="section-title" style={{ marginBottom: '0.25rem' }}>
-              Projeção
-            </p>
-            <h2>
-              {rotuloMes} ainda não começou
-            </h2>
+            <p className="section-title">Projeção</p>
+            <h2>{rotuloMes} ainda não começou</h2>
             <p>
               Números abaixo são uma projeção com base em contas a receber
               previstas, custos fixos vigentes e a meta de faturamento que a
@@ -369,14 +384,16 @@ export function Analise() {
           className={`glass analise-bloco ${resultado?.lucrativo ? 'profit' : 'deficit'}`}
         >
           <header>
-            <p className="section-title">Análise do mês · DRE</p>
-            <h2>
-              {ehProjecao
-                ? 'Projeção do resultado'
-                : resultado?.lucrativo
-                  ? 'Mês rentável'
-                  : 'Mês não rentável'}
-            </h2>
+            <div className="analise-bloco-titulo">
+              <p className="section-title">Análise do mês · DRE</p>
+              <StatusBadge tone={ehProjecao ? 'info' : resultado?.lucrativo ? 'pos' : 'neg'}>
+                {ehProjecao
+                  ? 'Projeção do resultado'
+                  : resultado?.lucrativo
+                    ? 'Mês rentável'
+                    : 'Mês não rentável'}
+              </StatusBadge>
+            </div>
             <p>
               Baseado no que foi <strong>vendido</strong>{' '}
               {painel?.periodo && painel.periodo.diaInicio > 1 ? (
@@ -391,14 +408,31 @@ export function Analise() {
               mesmo que o caixa esteja positivo.
             </p>
           </header>
-          <div className="analise-bloco-valor">
-            {resultado && resultado.lucroOperacional > 0 ? '+' : ''}
-            {formatCurrency(resultado?.lucroOperacional ?? 0)}
+          <div className="analise-bloco-destaque">
+            <span className="analise-bloco-rotulo">Resultado operacional</span>
+            <div className="analise-bloco-valor">
+              {resultado && resultado.lucroOperacional > 0 ? '+' : ''}
+              {formatCurrency(resultado?.lucroOperacional ?? 0)}
+            </div>
+            {comparar && (
+              <DeltaBadge
+                value={variacaoPercentual(
+                  resultado?.lucroOperacional,
+                  anterior.lucroOperacional,
+                )}
+                label={deltaLabel}
+              />
+            )}
           </div>
           <div className="analise-bloco-grid">
             <div>
               <span>Faturamento</span>
               <strong>{formatCurrency(resultado?.faturamento ?? 0)}</strong>
+              {comparar && (
+                <DeltaBadge
+                  value={variacaoPercentual(resultado?.faturamento, anterior.faturamento)}
+                />
+              )}
             </div>
             <div>
               <span>Custos variáveis</span>
@@ -410,10 +444,25 @@ export function Analise() {
                 Estoque{' '}
                 {formatCurrency(resultado?.custosVariaveisEstoque ?? 0)}
               </small>
+              {comparar && (
+                <DeltaBadge
+                  invert
+                  value={variacaoPercentual(
+                    resultado?.custosVariaveis,
+                    anterior.custosVariaveis,
+                  )}
+                />
+              )}
             </div>
             <div>
               <span>Custos fixos</span>
               <strong>{formatCurrency(resultado?.custosFixos ?? 0)}</strong>
+              {comparar && (
+                <DeltaBadge
+                  invert
+                  value={variacaoPercentual(resultado?.custosFixos, anterior.custosFixos)}
+                />
+              )}
             </div>
             <div>
               <span>Meta confortável</span>
@@ -447,340 +496,315 @@ export function Analise() {
           )}
         </div>
 
-        <div
-          data-tour="analise-caixa"
-          className={`glass analise-bloco ${caixaNoAzul ? 'profit' : 'deficit'}`}
-        >
-          <header>
-            <p className="section-title">Fluxo de caixa</p>
-            <h2>
-              {posicaoAtiva
-                ? caixaNoAzul
-                  ? 'Caixa no azul'
-                  : 'Caixa apertado'
-                : fluxoCaixa?.caixaPositivoRealizado
-                  ? 'Caixa no azul'
-                  : fluxoCaixa?.caixaPositivoPrevisto
-                    ? 'Caixa previsto positivo'
-                    : 'Caixa apertado'}
-            </h2>
-            <p>
-              {posicaoAtiva
-                ? 'Posição de caixa até o fim deste mês: saldo inicial mais o que entrou e saiu desde o início da análise.'
-                : <>
+        {podeVerCaixa && (
+          <div
+            data-tour="analise-caixa"
+            className={`glass analise-bloco ${caixaNoAzul ? 'profit' : 'deficit'}`}
+          >
+            <header>
+              <div className="analise-bloco-titulo">
+                <p className="section-title">Fluxo de caixa</p>
+                <StatusBadge
+                  tone={
+                    posicaoAtiva
+                      ? caixaNoAzul
+                        ? 'pos'
+                        : 'neg'
+                      : fluxoCaixa?.caixaPositivoRealizado
+                        ? 'pos'
+                        : fluxoCaixa?.caixaPositivoPrevisto
+                          ? 'info'
+                          : 'neg'
+                  }
+                >
+                  {posicaoAtiva
+                    ? caixaNoAzul
+                      ? 'Caixa no azul'
+                      : 'Caixa apertado'
+                    : fluxoCaixa?.caixaPositivoRealizado
+                      ? 'Caixa no azul'
+                      : fluxoCaixa?.caixaPositivoPrevisto
+                        ? 'Caixa previsto positivo'
+                        : 'Caixa apertado'}
+                </StatusBadge>
+              </div>
+              <p>
+                {posicaoAtiva ? (
+                  'Posição de caixa até o fim deste mês: saldo inicial mais o que entrou e saiu desde o início da análise.'
+                ) : (
+                  <>
                     Dinheiro que <strong>entra e sai</strong> no mês — inclui
-                    recebimentos de vendas de meses anteriores. Marcar como Recebido
-                    nas contas a receber atualiza o caixa realizado.
-                  </>}
-            </p>
-          </header>
-          <div className="analise-bloco-valor">
-            {caixaNumero > 0 ? '+' : ''}
-            {formatCurrency(caixaNumero)}
-          </div>
-          <div className="analise-bloco-grid">
-            {posicaoAtiva && (
+                    recebimentos de vendas de meses anteriores. Marcar como
+                    Recebido nas contas a receber atualiza o caixa realizado.
+                  </>
+                )}
+              </p>
+            </header>
+            <div className="analise-bloco-destaque">
+              <span className="analise-bloco-rotulo">
+                {posicaoAtiva ? 'Posição de caixa' : 'Saldo do mês'}
+              </span>
+              <div className="analise-bloco-valor">
+                {caixaNumero > 0 ? '+' : ''}
+                {formatCurrency(caixaNumero)}
+              </div>
+            </div>
+            <div className="analise-bloco-grid">
+              {posicaoAtiva && (
+                <div>
+                  <span>
+                    {fluxoCaixa?.analiseInicio &&
+                    painel?.periodo &&
+                    painel.periodo.inicio <= fluxoCaixa.analiseInicio
+                      ? `Saldo em ${formatData(fluxoCaixa.analiseInicio)}`
+                      : 'Saldo no início do mês'}
+                  </span>
+                  <strong>{formatCurrency(fluxoCaixa?.saldoInicioMes ?? 0)}</strong>
+                </div>
+              )}
               <div>
-                <span>
-                  {fluxoCaixa?.analiseInicio &&
-                  painel?.periodo &&
-                  painel.periodo.inicio <= fluxoCaixa.analiseInicio
-                    ? `Saldo em ${fluxoCaixa.analiseInicio.split('-').reverse().join('/')}`
-                    : 'Saldo no início do mês'}
-                </span>
-                <strong>
-                  {formatCurrency(fluxoCaixa?.saldoInicioMes ?? 0)}
+                <span>Entradas previstas</span>
+                <strong>{formatCurrency(fluxoCaixa?.entradasPrevistas ?? 0)}</strong>
+              </div>
+              <div>
+                <span>Entradas recebidas</span>
+                <strong className="ok">
+                  {formatCurrency(fluxoCaixa?.entradasRecebidas ?? 0)}
                 </strong>
               </div>
-            )}
-            <div>
-              <span>Entradas previstas</span>
-              <strong>
-                {formatCurrency(fluxoCaixa?.entradasPrevistas ?? 0)}
-              </strong>
-            </div>
-            <div>
-              <span>Entradas recebidas</span>
-              <strong className="ok">
-                {formatCurrency(fluxoCaixa?.entradasRecebidas ?? 0)}
-              </strong>
-            </div>
-            <div>
-              <span>Saídas pagas</span>
-              <strong>
-                {formatCurrency(fluxoCaixa?.saidasPagas ?? 0)}
-              </strong>
-            </div>
-            <div>
-              <span>Saldo previsto</span>
-              <strong
-                className={
-                  (fluxoCaixa?.saldoPrevisto ?? 0) >= 0 ? 'ok' : 'warn'
-                }
-              >
-                {formatCurrency(fluxoCaixa?.saldoPrevisto ?? 0)}
-              </strong>
-            </div>
-          </div>
-          {posicaoAtiva && podeGestaoFinanceira && (
-            <div style={{ marginTop: '0.85rem' }}>
-              {editandoSaldo ? (
-                <div className="field">
-                  <label htmlFor="corrigir-saldo-inicial">
-                    Saldo de caixa em{' '}
-                    {(fluxoCaixa?.analiseInicio ?? analiseInicio ?? '')
-                      .split('-')
-                      .reverse()
-                      .join('/')}
-                  </label>
-                  <input
-                    id="corrigir-saldo-inicial"
-                    inputMode="decimal"
-                    value={textoSaldo}
-                    disabled={salvandoSaldo}
-                    onChange={(event) => {
-                      setTextoSaldo(event.target.value)
-                      setErroSaldo(null)
-                    }}
-                  />
-                  <div className="df-form-actions" style={{ marginTop: '0.6rem' }}>
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
-                      disabled={salvandoSaldo}
-                      onClick={() => {
-                        setEditandoSaldo(false)
-                        setErroSaldo(null)
-                      }}
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-accent"
-                      disabled={salvandoSaldo}
-                      onClick={() => void salvarSaldoInicial()}
-                    >
-                      {salvandoSaldo ? 'Guardando…' : 'Usar este saldo'}
-                    </button>
-                  </div>
-                  {erroSaldo && <p className="lanc-error">{erroSaldo}</p>}
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => {
-                    const atual = fluxoCaixa?.saldoCaixaInicial
-                    setTextoSaldo(
-                      atual == null
-                        ? ''
-                        : atual.toLocaleString('pt-BR', {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          }),
-                    )
-                    setErroSaldo(null)
-                    setEditandoSaldo(true)
-                  }}
+              <div>
+                <span>Saídas pagas</span>
+                <strong>{formatCurrency(fluxoCaixa?.saidasPagas ?? 0)}</strong>
+              </div>
+              <div>
+                <span>Saldo previsto</span>
+                <strong
+                  className={(fluxoCaixa?.saldoPrevisto ?? 0) >= 0 ? 'ok' : 'warn'}
                 >
-                  Corrigir saldo inicial
-                </button>
-              )}
+                  {formatCurrency(fluxoCaixa?.saldoPrevisto ?? 0)}
+                </strong>
+              </div>
             </div>
-          )}
-          {visaoMes?.leitura && (
-            <p className="analise-bloco-nota">{visaoMes.leitura}</p>
-          )}
-        </div>
+            {posicaoAtiva && podeEditarCaixa && (
+              <div className="analise-saldo-edit">
+                {editandoSaldo ? (
+                  <div className="field">
+                    <label htmlFor="corrigir-saldo-inicial">
+                      Saldo de caixa em{' '}
+                      {formatData(fluxoCaixa?.analiseInicio ?? analiseInicio ?? '')}
+                    </label>
+                    <div className="field-affix">
+                      <span className="affix">R$</span>
+                      <input
+                        id="corrigir-saldo-inicial"
+                        inputMode="decimal"
+                        value={textoSaldo}
+                        disabled={salvandoSaldo}
+                        onChange={(event) => {
+                          setTextoSaldo(event.target.value)
+                          setErroSaldo(null)
+                        }}
+                      />
+                    </div>
+                    <div className="form-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={salvandoSaldo}
+                        onClick={() => {
+                          setEditandoSaldo(false)
+                          setErroSaldo(null)
+                        }}
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={salvandoSaldo}
+                        aria-busy={salvandoSaldo || undefined}
+                        onClick={() => void salvarSaldoInicial()}
+                      >
+                        {salvandoSaldo ? (
+                          <>
+                            <GlaziaSpinner size={14} /> Guardando…
+                          </>
+                        ) : (
+                          'Usar este saldo'
+                        )}
+                      </button>
+                    </div>
+                    {erroSaldo && <p className="field-error">{erroSaldo}</p>}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      const atual = fluxoCaixa?.saldoCaixaInicial
+                      setTextoSaldo(
+                        atual == null
+                          ? ''
+                          : atual.toLocaleString('pt-BR', {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            }),
+                      )
+                      setErroSaldo(null)
+                      setEditandoSaldo(true)
+                    }}
+                  >
+                    Corrigir saldo inicial
+                  </button>
+                )}
+              </div>
+            )}
+            {visaoMes?.leitura && (
+              <p className="analise-bloco-nota">{visaoMes.leitura}</p>
+            )}
+          </div>
+        )}
       </section>
 
-      <section
-        className="glass analise-receber fade-up fade-up-delay-2"
-        data-tour="analise-contas-receber"
-      >
-        <div className="panel-header">
-          <div>
-            <p className="section-title" style={{ marginBottom: '0.2rem' }}>
-              Contas a receber
-            </p>
-            <h2>Entradas do mês no caixa</h2>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-              Ao marcar Recebido, o valor passa a contar no caixa realizado —
-              não altera o faturamento da análise do mês.
-            </p>
-          </div>
-          <div className="analise-receber-totais">
+      {podeVerCaixa && (
+        <section
+          className="glass analise-receber fade-up fade-up-delay-2"
+          data-tour="analise-contas-receber"
+        >
+          <header className="panel-head">
             <div>
-              <span>Previsto</span>
-              <strong>
-                {formatCurrency(contasAReceber?.totalPrevisto ?? 0)}
-              </strong>
+              <h3>Contas a receber · entradas do mês no caixa</h3>
+              <p>
+                Ao marcar Recebido, o valor passa a contar no caixa realizado —
+                não altera o faturamento da análise do mês.
+              </p>
             </div>
-            <div>
-              <span>Recebido</span>
-              <strong className="ok">
-                {formatCurrency(contasAReceber?.totalRecebido ?? 0)}
-              </strong>
+            <div className="analise-receber-totais">
+              <div>
+                <span>Previsto</span>
+                <strong>{formatCurrency(contasAReceber?.totalPrevisto ?? 0)}</strong>
+              </div>
+              <div>
+                <span>Recebido</span>
+                <strong className="ok">
+                  {formatCurrency(contasAReceber?.totalRecebido ?? 0)}
+                </strong>
+              </div>
             </div>
-            <div>
-              <span>Em aberto</span>
-              <strong>
-                {formatCurrency(contasAReceber?.totalEmAberto ?? 0)}
-              </strong>
-            </div>
-          </div>
-        </div>
-        <div className="table-wrap">
-          <table className="data">
-            <thead>
-              <tr>
-                <th>Vencimento</th>
-                <th>Cliente / descrição</th>
-                <th>Valor</th>
-                <th>Status</th>
-                {podeReceber && <th>Ação</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {(contasAReceber?.itens.length ?? 0) === 0 ? (
+          </header>
+          <div className="table-wrap">
+            <table className="data">
+              <thead>
                 <tr>
-                  <td
-                    colSpan={podeReceber ? 5 : 4}
-                    style={{ textAlign: 'center', color: 'var(--text-muted)' }}
-                  >
-                    Nenhuma entrada prevista neste mês
-                  </td>
+                  <th className="date">Vencimento</th>
+                  <th>Cliente / descrição</th>
+                  <th className="num">Valor</th>
+                  <th>Status</th>
+                  {podeReceber && <th className="actions">Ação</th>}
                 </tr>
-              ) : (
-                contasAReceber?.itens.map((item) => (
-                  <tr key={item.idTransacao}>
-                    <td>
-                      {item.dataVencimento.split('-').reverse().join('/')}
+              </thead>
+              <tbody>
+                {(contasAReceber?.itens.length ?? 0) === 0 ? (
+                  <tr className="table-empty">
+                    <td colSpan={podeReceber ? 5 : 4}>
+                      Nenhuma entrada prevista neste mês
                     </td>
-                    <td style={{ fontWeight: 600 }}>
-                      {item.cliente ||
-                        textoSemCodigoInterno(item.descricao) ||
-                        '—'}
-                      {item.dataVenda && (
-                        <div
-                          style={{
-                            fontSize: '0.75rem',
-                            fontWeight: 400,
-                            color: 'var(--text-muted)',
-                          }}
-                        >
-                          Venda em{' '}
-                          {item.dataVenda.split('-').reverse().join('/')}
-                          {item.descricao
-                            ?.toLowerCase()
-                            .startsWith('sinal')
-                            ? ' · Sinal'
-                            : item.descricao
-                                  ?.toLowerCase()
-                                  .includes('saldo a receber')
-                              ? ' · Saldo a receber'
-                              : ''}
-                        </div>
-                      )}
-                    </td>
-                    <td>{formatCurrency(item.valorPrevisto)}</td>
-                    <td>
-                      <span
-                        className={`analise-status ${item.recebido ? 'ok' : 'open'}`}
-                      >
-                        {item.recebido ? 'Recebido' : 'Em aberto'}
-                      </span>
-                      {item.dataPagamento && (
-                        <div
-                          style={{
-                            fontSize: '0.72rem',
-                            color: 'var(--text-muted)',
-                            marginTop: 2,
-                          }}
-                        >
-                          {item.dataPagamento.split('-').reverse().join('/')}
-                        </div>
-                      )}
-                    </td>
-                    {podeReceber && (
-                      <td>
-                        {item.recebido ? (
-                          <span style={{ color: 'var(--text-muted)' }}>—</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn-accent btn-sm"
-                            data-tour="analise-receber-btn"
-                            disabled={recebendoId === item.idTransacao}
-                            onClick={() => abrirReceber(item)}
-                          >
-                            <Check size={14} /> Recebido
-                          </button>
+                  </tr>
+                ) : (
+                  contasAReceber?.itens.map((item) => (
+                    <tr key={item.idTransacao}>
+                      <td className="date">{formatData(item.dataVencimento)}</td>
+                      <td className="strong">
+                        {item.cliente ||
+                          textoSemCodigoInterno(item.descricao) ||
+                          '—'}
+                        {item.dataVenda && (
+                          <span className="cell-sub">
+                            Venda em {formatData(item.dataVenda)}
+                            {item.descricao?.toLowerCase().startsWith('sinal')
+                              ? ' · Sinal'
+                              : item.descricao
+                                    ?.toLowerCase()
+                                    .includes('saldo a receber')
+                                ? ' · Saldo a receber'
+                                : ''}
+                          </span>
                         )}
                       </td>
-                    )}
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                      <td className="num">{formatCurrency(item.valorPrevisto)}</td>
+                      <td>
+                        <StatusBadge tone={item.recebido ? 'pos' : 'warn'}>
+                          {item.recebido ? 'Recebido' : 'Em aberto'}
+                        </StatusBadge>
+                        {item.dataPagamento && (
+                          <span className="cell-sub">
+                            {formatData(item.dataPagamento)}
+                          </span>
+                        )}
+                      </td>
+                      {podeReceber && (
+                        <td className="actions">
+                          {item.recebido ? (
+                            <span className="cell-muted">—</span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              data-tour="analise-receber-btn"
+                              disabled={recebendoId === item.idTransacao}
+                              onClick={() => abrirReceber(item)}
+                            >
+                              <Check size={14} /> Recebido
+                            </button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
-      <div className="stats-row fade-up">
-        <div className="glass stat-card">
-          <div className="label">Entradas previstas (próximo mês)</div>
-          <div className="value">
-            {formatCurrency(projecao?.entradasPrevistas ?? 0)}
-          </div>
-        </div>
-        <div className="glass stat-card">
-          <div className="label">Cobre custos fixos?</div>
-          <div className="value">
-            {projecao?.cobreCustosFixos ? 'Sim' : 'Não'}
-          </div>
-        </div>
-        <div className="glass stat-card">
-          <div className="label">Ponto de equilíbrio</div>
-          <div className="value">
-            {visaoMes?.pontoEquilibrio == null
+      <div className="kpi-row fade-up" data-tour="analise-stats">
+        <KpiCard
+          label="Entradas previstas (próximo mês)"
+          value={formatCurrency(projecao?.entradasPrevistas ?? 0)}
+          tone="accent"
+        />
+        <KpiCard
+          label="Cobre custos fixos?"
+          value={projecao?.cobreCustosFixos ? 'Sim' : 'Não'}
+          tone={projecao?.cobreCustosFixos ? 'pos' : 'neg'}
+          tonedValue
+        />
+        <KpiCard
+          label="Ponto de equilíbrio"
+          value={
+            visaoMes?.pontoEquilibrio == null
               ? '—'
-              : formatCurrency(visaoMes.pontoEquilibrio)}
-          </div>
-        </div>
-        <div className="glass stat-card">
-          <div className="label">Produto mais rentável</div>
-          <div className="value" style={{ fontSize: '1.1rem' }}>
-            {rentabilidade?.maisRentavel?.produto ?? '—'}
-          </div>
-        </div>
+              : formatCurrency(visaoMes.pontoEquilibrio)
+          }
+        />
+        <KpiCard
+          label="Produto mais rentável"
+          value={rentabilidade?.maisRentavel?.produto ?? '—'}
+          small
+        />
       </div>
 
       <div className="charts-grid fade-up fade-up-delay-3" data-tour="analise-charts">
         <div className="glass chart-panel">
           <h3>Confronto do mês</h3>
           <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={confrontoData} barSize={42}>
-              <CartesianGrid
-                strokeDasharray="3 3"
-                stroke={gridStroke}
-                vertical={false}
-              />
-              <XAxis
-                dataKey="nome"
-                tick={{ fill: tickFill, fontSize: 12 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tick={{ fill: tickFill, fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-                tickFormatter={(value) => `${(value / 1000).toFixed(0)}k`}
-              />
-              <Tooltip content={<ChartTooltip />} />
-              <Bar dataKey="valor" name="Valor" radius={[6, 6, 0, 0]}>
+            <BarChart data={confrontoData} maxBarSize={BAR_MAX * 2}>
+              <CartesianGrid stroke={chart.grid} vertical={false} />
+              <XAxis dataKey="nome" {...eixo(chart, 12)} />
+              <YAxis {...eixo(chart)} width={72} tickFormatter={formatEixoBRL} />
+              <Tooltip content={<ChartTooltip />} cursor={{ fill: chart.grid }} />
+              <Bar dataKey="valor" name="Valor" radius={BAR_RADIUS_V}>
                 {confrontoData.map((entry) => (
                   <Cell key={entry.nome} fill={entry.fill} />
                 ))}
@@ -796,34 +820,25 @@ export function Analise() {
               data={rentabilidade?.porLinha ?? []}
               layout="vertical"
               margin={{ left: 8 }}
+              maxBarSize={BAR_MAX}
             >
-              <CartesianGrid
-                strokeDasharray="3 3"
-                stroke={gridStroke}
-                horizontal={false}
-              />
-              <XAxis
-                type="number"
-                tick={{ fill: tickFill, fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-                tickFormatter={(value) => `${(value / 1000).toFixed(0)}k`}
-              />
+              <CartesianGrid stroke={chart.grid} horizontal={false} />
+              <XAxis type="number" {...eixo(chart)} tickFormatter={formatEixoBRL} />
               <YAxis
                 type="category"
                 dataKey="linha"
                 width={90}
-                tick={{ fill: tickFill, fontSize: 12 }}
-                axisLine={false}
-                tickLine={false}
+                {...eixo(chart, 12)}
               />
-              <Tooltip content={<ChartTooltip />} />
-              <Bar
-                dataKey="lucro"
-                name="Lucro"
-                fill={BRONZE_DEEP}
-                radius={[0, 6, 6, 0]}
-              />
+              <Tooltip content={<ChartTooltip />} cursor={{ fill: chart.grid }} />
+              {temNegativo(rentabilidade?.porLinha) && (
+                <ReferenceLine x={0} stroke={chart.axis} />
+              )}
+              <Bar dataKey="lucro" name="Lucro" radius={BAR_RADIUS_H}>
+                {(rentabilidade?.porLinha ?? []).map((item) => (
+                  <Cell key={item.linha} fill={corLucro(item.lucro)} />
+                ))}
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -831,31 +846,19 @@ export function Analise() {
         <div className="glass chart-panel">
           <h3>Lucro por produto</h3>
           <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={rentabilidade?.porProduto ?? []}>
-              <CartesianGrid
-                strokeDasharray="3 3"
-                stroke={gridStroke}
-                vertical={false}
-              />
-              <XAxis
-                dataKey="produto"
-                tick={{ fill: tickFill, fontSize: 12 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tick={{ fill: tickFill, fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-                tickFormatter={(value) => `${(value / 1000).toFixed(0)}k`}
-              />
-              <Tooltip content={<ChartTooltip />} />
-              <Bar
-                dataKey="lucro"
-                name="Lucro"
-                fill={BRONZE}
-                radius={[6, 6, 0, 0]}
-              />
+            <BarChart data={rentabilidade?.porProduto ?? []} maxBarSize={BAR_MAX}>
+              <CartesianGrid stroke={chart.grid} vertical={false} />
+              <XAxis dataKey="produto" {...eixo(chart, 12)} />
+              <YAxis {...eixo(chart)} width={72} tickFormatter={formatEixoBRL} />
+              <Tooltip content={<ChartTooltip />} cursor={{ fill: chart.grid }} />
+              {temNegativo(rentabilidade?.porProduto) && (
+                <ReferenceLine y={0} stroke={chart.axis} />
+              )}
+              <Bar dataKey="lucro" name="Lucro" radius={BAR_RADIUS_V}>
+                {(rentabilidade?.porProduto ?? []).map((item) => (
+                  <Cell key={item.produto} fill={corLucro(item.lucro)} />
+                ))}
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -867,79 +870,57 @@ export function Analise() {
               data={rentabilidade?.porCliente ?? []}
               layout="vertical"
               margin={{ left: 8 }}
+              maxBarSize={BAR_MAX}
             >
-              <CartesianGrid
-                strokeDasharray="3 3"
-                stroke={gridStroke}
-                horizontal={false}
-              />
-              <XAxis
-                type="number"
-                tick={{ fill: tickFill, fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-                tickFormatter={(value) => `${(value / 1000).toFixed(0)}k`}
-              />
+              <CartesianGrid stroke={chart.grid} horizontal={false} />
+              <XAxis type="number" {...eixo(chart)} tickFormatter={formatEixoBRL} />
               <YAxis
                 type="category"
                 dataKey="cliente"
                 width={110}
-                tick={{ fill: tickFill, fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
+                {...eixo(chart)}
               />
-              <Tooltip content={<ChartTooltip />} />
-              <Bar
-                dataKey="lucro"
-                name="Lucro"
-                fill={SUCCESS}
-                radius={[0, 6, 6, 0]}
-              />
+              <Tooltip content={<ChartTooltip />} cursor={{ fill: chart.grid }} />
+              {temNegativo(rentabilidade?.porCliente) && (
+                <ReferenceLine x={0} stroke={chart.axis} />
+              )}
+              <Bar dataKey="lucro" name="Lucro" radius={BAR_RADIUS_H}>
+                {(rentabilidade?.porCliente ?? []).map((item) => (
+                  <Cell key={item.cliente} fill={corLucro(item.lucro)} />
+                ))}
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
           {(rentabilidade?.porCliente?.length ?? 0) === 0 && (
-            <p
-              style={{
-                fontSize: '0.85rem',
-                color: 'var(--text-muted)',
-                marginTop: '0.5rem',
-              }}
-            >
-              Sem vendas com cliente neste mês.
-            </p>
+            <p className="chart-note">Sem vendas com cliente neste mês.</p>
           )}
         </div>
 
-        <div className="glass chart-panel">
+        <div className="glass chart-panel analise-tabela-painel">
           <h3>Custos fixos / vencimentos</h3>
           <div className="table-wrap">
-            <table className="data">
+            <table className="data compact">
               <thead>
                 <tr>
                   <th>Descrição</th>
-                  <th>Vencimento</th>
-                  <th>Valor</th>
+                  <th className="date">Vencimento</th>
+                  <th className="num">Valor</th>
                 </tr>
               </thead>
               <tbody>
                 {(custosFixos?.itens.length ?? 0) === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={3}
-                      style={{ textAlign: 'center', color: 'var(--text-muted)' }}
-                    >
-                      Nenhuma parcela vence neste mês
-                    </td>
+                  <tr className="table-empty">
+                    <td colSpan={3}>Nenhuma parcela vence neste mês</td>
                   </tr>
                 ) : (
                   custosFixos?.itens.map((item) => (
                     <tr key={`${item.dataVencimento}-${item.categoria}-${item.subcategoria}`}>
-                      <td style={{ fontWeight: 600 }}>
+                      <td className="strong">
                         {item.categoria}
                         {item.subcategoria ? ` / ${item.subcategoria}` : ''}
                       </td>
-                      <td>{item.dataVencimento}</td>
-                      <td>{formatCurrency(item.valorPrevisto)}</td>
+                      <td className="date">{item.dataVencimento}</td>
+                      <td className="num">{formatCurrency(item.valorPrevisto)}</td>
                     </tr>
                   ))
                 )}
@@ -949,100 +930,83 @@ export function Analise() {
         </div>
       </div>
 
-      <div className="glass" style={{ padding: '1.25rem' }}>
-        <div className="panel-header">
-          <h2>Cores informadas no mês</h2>
-        </div>
-        <p className="lanc-muted" style={{ marginTop: 0 }}>
-          Conta itens e peças em que a cor foi preenchida. O mesmo item pode
-          aparecer em mais de uma cor, então esta tabela não soma o faturamento.
-        </p>
+      <section className="glass analise-tabela">
+        <header className="panel-head">
+          <div>
+            <h3>Cores informadas no mês</h3>
+            <p>
+              Conta itens e peças em que a cor foi preenchida. O mesmo item pode
+              aparecer em mais de uma cor, então esta tabela não soma o
+              faturamento.
+            </p>
+          </div>
+        </header>
         <div className="table-wrap">
           <table className="data">
             <thead>
               <tr>
                 <th>Tipo</th>
                 <th>Cor</th>
-                <th>Itens</th>
-                <th>Peças</th>
+                <th className="num">Itens</th>
+                <th className="num">Peças</th>
               </tr>
             </thead>
             <tbody>
               {(rentabilidade?.mixPorSlot?.length ?? 0) === 0 ? (
-                <tr>
-                  <td
-                    colSpan={4}
-                    style={{ textAlign: 'center', color: 'var(--text-muted)' }}
-                  >
-                    Sem cores lançadas neste mês
-                  </td>
+                <tr className="table-empty">
+                  <td colSpan={4}>Sem cores lançadas neste mês</td>
                 </tr>
               ) : (
                 rentabilidade?.mixPorSlot?.map((item) => (
                   <tr key={`${item.slot}-${item.cor}`}>
-                    <td style={{ fontWeight: 600 }}>
-                      {rotuloTipoCor(item.slot)}
-                    </td>
+                    <td className="strong">{rotuloTipoCor(item.slot)}</td>
                     <td>{item.cor}</td>
-                    <td>{item.qtdItens}</td>
-                    <td>{item.quantidade.toLocaleString('pt-BR')}</td>
+                    <td className="num">{item.qtdItens}</td>
+                    <td className="num">{item.quantidade.toLocaleString('pt-BR')}</td>
                   </tr>
                 ))
               )}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
 
-      <div className="glass" style={{ padding: '1.25rem' }}>
-        <div className="panel-header">
-          <h2>Ranking de rentabilidade por produto</h2>
-          <p className="lanc-muted" style={{ marginTop: 0 }}>
-            Lucro da venda: receita menos o custo lançado nela. Estoque e
-            custo fixo ficam na DRE.
-          </p>
-        </div>
+      <section className="glass analise-tabela">
+        <header className="panel-head">
+          <div>
+            <h3>Ranking de rentabilidade por produto</h3>
+            <p>
+              Lucro da venda: receita menos o custo lançado nela. Estoque e
+              custo fixo ficam na DRE.
+            </p>
+          </div>
+        </header>
         <div className="table-wrap">
           <table className="data">
             <thead>
               <tr>
-                <th>#</th>
+                <th className="num">#</th>
                 <th>Produto</th>
                 <th>Linha</th>
-                <th>Receita</th>
-                <th>Custo</th>
-                <th>Lucro</th>
+                <th className="num">Receita</th>
+                <th className="num">Custo</th>
+                <th className="num">Lucro</th>
               </tr>
             </thead>
             <tbody>
               {(rentabilidade?.porProduto.length ?? 0) === 0 ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    style={{ textAlign: 'center', color: 'var(--text-muted)' }}
-                  >
-                    Sem dados de rentabilidade neste mês
-                  </td>
+                <tr className="table-empty">
+                  <td colSpan={6}>Sem dados de rentabilidade neste mês</td>
                 </tr>
               ) : (
                 rentabilidade?.porProduto.map((item, index) => (
                   <tr key={item.produto}>
-                    <td style={{ color: 'var(--text-dim)' }}>{index + 1}</td>
-                    <td style={{ fontWeight: 600 }}>{item.produto}</td>
+                    <td className="num cell-muted">{index + 1}</td>
+                    <td className="strong">{item.produto}</td>
                     <td>{item.linha ?? '—'}</td>
-                    <td style={{ color: 'var(--success)' }}>
-                      {formatCurrency(item.receita)}
-                    </td>
-                    <td style={{ color: 'var(--danger)' }}>
-                      {formatCurrency(item.custo)}
-                    </td>
-                    <td
-                      style={{
-                        fontWeight: 700,
-                        color:
-                          item.lucro >= 0 ? 'var(--accent)' : 'var(--danger)',
-                      }}
-                    >
+                    <td className="num">{formatCurrency(item.receita)}</td>
+                    <td className="num">{formatCurrency(item.custo)}</td>
+                    <td className={`num strong ${item.lucro >= 0 ? 'pos' : 'neg'}`}>
                       {formatCurrency(item.lucro)}
                     </td>
                   </tr>
@@ -1051,7 +1015,7 @@ export function Analise() {
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
 
       {confirmReceber && (
         <div className="df-drawer-backdrop" role="presentation">
@@ -1070,20 +1034,35 @@ export function Analise() {
               </strong>
               {' · '}
               saldo em aberto {formatCurrency(confirmReceber.valorPrevisto)}.
-              O valor entra no <strong>fluxo de caixa</strong> do mês — a DRE
-              não muda.
+              O valor entra no <strong>fluxo de caixa</strong> do mês em que
+              foi recebido — a DRE não muda.
             </p>
+            <div className="field df-confirm-field">
+              <label htmlFor="analise-recebido-em">Recebido em</label>
+              <input
+                id="analise-recebido-em"
+                type="date"
+                value={dataRecebimento}
+                min={analiseInicio ?? undefined}
+                max={hojeLocalIso()}
+                disabled={Boolean(recebendoId)}
+                onChange={(e) =>
+                  setDataRecebimento(e.target.value || hojeLocalIso())
+                }
+              />
+            </div>
             {receberModo === 'escolher' ? (
               <div className="df-confirm-stack">
                 <button
                   type="button"
                   className="btn btn-accent"
                   disabled={Boolean(recebendoId)}
+                  aria-busy={Boolean(recebendoId) || undefined}
                   onClick={() => void confirmarRecebimento()}
                 >
                   {recebendoId ? (
                     <>
-                      <Loader2 className="spin" size={16} /> Confirmando…
+                      <GlaziaSpinner size={16} /> Confirmando…
                     </>
                   ) : (
                     `Recebi o valor total (${formatCurrency(confirmReceber.valorPrevisto)})`
@@ -1103,7 +1082,7 @@ export function Analise() {
               </div>
             ) : (
               <>
-                <div className="field" style={{ marginBottom: '0.75rem' }}>
+                <div className="field df-confirm-field">
                   <label htmlFor="valor-recebido">Valor pago (R$)</label>
                   <input
                     id="valor-recebido"
@@ -1134,9 +1113,7 @@ export function Analise() {
                   )
                 })()}
                 {erroReceber && (
-                  <p className="lanc-error" style={{ marginBottom: '0.75rem' }}>
-                    {erroReceber}
-                  </p>
+                  <p className="lanc-error df-confirm-field">{erroReceber}</p>
                 )}
                 <div className="df-form-actions">
                   <button
@@ -1155,11 +1132,12 @@ export function Analise() {
                     type="button"
                     className="btn btn-accent"
                     disabled={Boolean(recebendoId)}
+                    aria-busy={Boolean(recebendoId) || undefined}
                     onClick={confirmarValorMenor}
                   >
                     {recebendoId ? (
                       <>
-                        <Loader2 className="spin" size={16} /> Confirmando…
+                        <GlaziaSpinner size={16} /> Confirmando…
                       </>
                     ) : (
                       'Confirmar recebimento'
@@ -1169,7 +1147,7 @@ export function Analise() {
               </>
             )}
             {receberModo === 'escolher' && (
-              <div className="df-form-actions" style={{ marginTop: '0.85rem' }}>
+              <div className="df-form-actions df-confirm-foot">
                 <button
                   type="button"
                   className="btn btn-ghost"
@@ -1215,7 +1193,7 @@ export function Analise() {
               </div>
             ) : (
               <>
-                <div className="field" style={{ marginBottom: '0.75rem' }}>
+                <div className="field df-confirm-field">
                   <label htmlFor="valor-recebido-demo">Valor pago (R$)</label>
                   <input
                     id="valor-recebido-demo"

@@ -1,4 +1,9 @@
-import { Download, FileSpreadsheet, FileText, Loader2, Lock } from 'lucide-react'
+import {
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Lock,
+} from 'lucide-react'
 import { useState } from 'react'
 import { useApp } from '../context/AppContext'
 import type { PainelSocios } from '../types'
@@ -7,6 +12,7 @@ import {
   exportarPainelPdf,
 } from '../utils/exportReports'
 import { PlanUpsellModal } from './PlanUpsellModal'
+import { GlaziaSpinner } from './ui/GlaziaSpinner'
 
 type Busy = null | 'pdf' | 'excel'
 
@@ -85,7 +91,7 @@ export function ExportButtons({
           }}
         >
           {busy === 'excel' ? (
-            <Loader2 size={16} className="spin" />
+            <GlaziaSpinner size={16} />
           ) : podeExportar ? (
             <FileSpreadsheet size={16} />
           ) : (
@@ -104,7 +110,7 @@ export function ExportButtons({
           }}
         >
           {busy === 'pdf' ? (
-            <Loader2 size={16} className="spin" />
+            <GlaziaSpinner size={16} />
           ) : podeExportar ? (
             <FileText size={16} />
           ) : (
@@ -115,7 +121,7 @@ export function ExportButtons({
         <span className="export-hint" role="status">
           {busy ? (
             <>
-              <Loader2 size={14} className="spin" />
+              <GlaziaSpinner size={14} />
               Preparando arquivo…
             </>
           ) : feedback ? (

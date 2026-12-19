@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import { BrandLogo } from '../components/BrandLogo'
 import { useApp } from '../context/AppContext'
 import { clearQueuedWelcome, markWelcomeSeen } from '../utils/welcome'
-import './boasVindas.css'
 
 const PASSOS = [
   {
@@ -36,8 +35,6 @@ export function BoasVindas() {
 
   return (
     <div className="welcome-page">
-      <div className="welcome-glow" aria-hidden="true" />
-
       <main className="welcome-shell">
         <header className="welcome-brand">
           <BrandLogo variant="full" size="nav" />
@@ -54,7 +51,7 @@ export function BoasVindas() {
 
         <ol className="welcome-steps">
           {PASSOS.map((passo, i) => (
-            <li key={passo.title} style={{ animationDelay: `${120 + i * 90}ms` }}>
+            <li key={passo.title}>
               <span className="welcome-step-num" aria-hidden="true">
                 {String(i + 1).padStart(2, '0')}
               </span>

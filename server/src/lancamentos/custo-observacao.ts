@@ -7,7 +7,9 @@ function partesDe(raw: string | null | undefined): string[] {
     .filter(Boolean);
 }
 
-export function parseCatCustoId(observacao: string | null | undefined): number | null {
+export function parseCatCustoId(
+  observacao: string | null | undefined,
+): number | null {
   if (!observacao) return null;
   const m = observacao.match(/cat_custo:(\d+)/);
   if (!m) return null;

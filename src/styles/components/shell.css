@@ -1,0 +1,400 @@
+/* ==========================================================================
+   Moldura — sidebar, topbar e área de conteúdo.
+   Sidebar e topbar são vidro: ficam sobre o canvas e sobre o conteúdo.
+   ========================================================================== */
+
+.app-shell {
+  display: flex;
+  min-height: 100%;
+  position: relative;
+  z-index: 1;
+}
+
+/* —— Sidebar ———————————————————————————————————————————————————————— */
+.sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: var(--z-sidebar);
+  width: var(--nav-width);
+  display: flex;
+  flex-direction: column;
+  background: var(--overlay-bg);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border-right: 1px solid var(--line-default);
+  box-shadow: var(--overlay-edge);
+  transition: transform var(--dur-3) var(--ease-glass);
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  height: var(--header-h);
+  padding: 0 var(--sp-4) 0 var(--sp-5);
+  border-bottom: 1px solid var(--line-subtle);
+  flex-shrink: 0;
+}
+
+.btn-icon.sidebar-close {
+  display: none;
+}
+
+/* Empresa e período: contexto permanente de quem está operando. */
+.sidebar-org {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: var(--sp-3) var(--sp-3) var(--sp-1);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--r-sm);
+  background: var(--surface-sunken);
+  min-width: 0;
+}
+
+.sidebar-org-name {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-org-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-11);
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.sidebar-org-plan {
+  color: var(--accent-c);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* —— Navegação ——————————————————————————————————————————————————————— */
+.nav {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-3) var(--sp-4);
+  overflow-y: auto;
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.nav-group-label {
+  padding: 0 var(--sp-3) 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-sm);
+  color: var(--text-muted-c);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  text-align: left;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+
+.nav-item svg {
+  opacity: 0.8;
+}
+
+.nav-item:hover {
+  background: var(--state-hover);
+  color: var(--text-strong);
+}
+
+.nav-item.active {
+  background: var(--state-selected);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.nav-item.active svg {
+  opacity: 1;
+  color: var(--accent-c);
+}
+
+.nav-item:focus-visible {
+  box-shadow: var(--focus-ring-inset);
+}
+
+.nav-item-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Barra de 2px que desliza até o item ativo. */
+.nav-indicator {
+  position: absolute;
+  top: 0;
+  left: var(--sp-3);
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent-c);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--dur-3) var(--ease-glass),
+    height var(--dur-3) var(--ease-glass),
+    opacity var(--dur-2) var(--ease-out);
+  z-index: 1;
+}
+
+.nav-indicator[data-visible='true'] {
+  opacity: 1;
+}
+
+/* —— Rodapé: usuário ————————————————————————————————————————————————— */
+.sidebar-footer {
+  flex-shrink: 0;
+  padding: var(--sp-3);
+  border-top: 1px solid var(--line-subtle);
+}
+
+.user-card {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.user-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--r-full);
+  background: var(--accent-soft-c);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-c);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.user-card-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: var(--lh-snug);
+}
+
+.user-card-text strong {
+  font-size: var(--fs-13);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-card-text span {
+  font-size: var(--fs-11);
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-card .btn-icon.active {
+  color: var(--accent-c);
+  background: var(--state-selected);
+}
+
+/* —— Área principal ——————————————————————————————————————————————————— */
+.main-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100%;
+  margin-left: var(--nav-width);
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-topbar);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  height: var(--header-h);
+  padding: 0 var(--content-pad);
+  background: var(--overlay-bg);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border-bottom: 1px solid var(--line-default);
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  font-size: var(--fs-13);
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.crumbs svg {
+  opacity: 0.6;
+}
+
+.crumbs-page {
+  color: var(--text-strong);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.page-content {
+  flex: 1;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--content-pad);
+}
+
+.btn-icon.menu-btn {
+  display: none;
+}
+
+.sidebar-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sidebar-scrim);
+  background: var(--scrim);
+}
+
+.mobile-logo.brand-logo {
+  display: none;
+}
+
+.mobile-logo.brand-logo-mark {
+  width: 28px;
+  height: 28px;
+}
+
+.app-version {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-xs);
+  border: 1px solid var(--line-subtle);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.trial-banner {
+  padding: 6px var(--content-pad);
+  background: var(--warn-soft);
+  border-bottom: 1px solid var(--warn-line);
+  color: var(--text-default);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .sidebar {
+    transform: translateX(-100%);
+    background: var(--overlay-bg-strong);
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+    box-shadow: var(--elev-3);
+  }
+
+  .sidebar-overlay.visible {
+    display: block;
+    animation: ui-fade var(--dur-2) var(--ease-out);
+  }
+
+  .btn-icon.sidebar-close {
+    display: inline-flex;
+  }
+
+  .main-area {
+    margin-left: 0;
+  }
+
+  .btn-icon.menu-btn {
+    display: inline-flex;
+  }
+
+  .mobile-logo.brand-logo {
+    display: block;
+  }
+
+  .crumbs-group,
+  .crumbs svg {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  :root {
+    --content-pad: var(--sp-4);
+  }
+
+  .topbar .app-version {
+    display: none;
+  }
+}

@@ -1,11 +1,8 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Ban,
-  Building2,
-  Check,
-  Copy,
-  Loader2,
   PauseCircle,
+  Pencil,
   PlayCircle,
   Plus,
   RefreshCw,
@@ -27,6 +24,11 @@ import type {
   PlatformResumo,
   StatusAssinatura,
 } from '../../types'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { GlaziaSpinner } from '../../components/ui/GlaziaSpinner'
+import { KpiCard } from '../../components/ui/KpiCard'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { StatusBadge, type StatusTone } from '../../components/ui/StatusBadge'
 
 const PLANOS: PlanoAssinatura[] = ['BASIC', 'STANDARD', 'PRO']
 
@@ -44,13 +46,6 @@ function labelPlano(plano: string) {
   return plano
 }
 
-function gerarSenha() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
-  let out = ''
-  for (let i = 0; i < 10; i += 1) out += chars[Math.floor(Math.random() * chars.length)]
-  return out
-}
-
 function formatRelativo(iso: string | null) {
   if (!iso) return 'Nunca'
   const d = new Date(iso)
@@ -63,8 +58,34 @@ function formatRelativo(iso: string | null) {
   })
 }
 
+/** Nome curto do plano, para a tabela (o completo fica no title). */
+function planoCurto(plano: string) {
+  return labelPlano(plano).split(' — ')[0]
+}
+
+const STATUS_TOM: Record<StatusAssinatura, StatusTone> = {
+  ativa: 'pos',
+  trial: 'accent',
+  inativa: 'neutral',
+  suspensa: 'neg',
+  cancelada: 'neutral',
+}
+
+const STATUS_LABEL: Record<'todas' | StatusAssinatura, string> = {
+  todas: 'Todas',
+  ativa: 'Ativa',
+  trial: 'Trial',
+  inativa: 'Inativa',
+  suspensa: 'Suspensa',
+  cancelada: 'Cancelada',
+}
+
 function StatusPill({ status }: { status: StatusAssinatura }) {
-  return <span className={`ops-pill ops-pill-${status}`}>{status}</span>
+  return (
+    <StatusBadge tone={STATUS_TOM[status] ?? 'neutral'}>
+      {STATUS_LABEL[status] ?? status}
+    </StatusBadge>
+  )
 }
 
 export function OpsEmpresas() {
@@ -84,11 +105,9 @@ export function OpsEmpresas() {
   const [credencial, setCredencial] = useState<{
     empresa: string
     email: string
-    senha: string
     nome: string
     custosIniciais: number
   } | null>(null)
-  const [copiado, setCopiado] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const [nome, setNome] = useState('')
@@ -101,7 +120,6 @@ export function OpsEmpresas() {
   const [observacao, setObservacao] = useState('')
   const [diretorNome, setDiretorNome] = useState('')
   const [diretorEmail, setDiretorEmail] = useState('')
-  const [diretorSenha, setDiretorSenha] = useState(() => gerarSenha())
   const [comCustosIniciais, setComCustosIniciais] = useState(true)
   const [erroForm, setErroForm] = useState<string | null>(null)
 
@@ -157,7 +175,6 @@ export function OpsEmpresas() {
     setObservacao('')
     setDiretorNome('')
     setDiretorEmail('')
-    setDiretorSenha(gerarSenha())
     setComCustosIniciais(true)
   }
 
@@ -189,14 +206,12 @@ export function OpsEmpresas() {
         observacao: observacao || undefined,
         diretorNome: diretorNome.trim(),
         diretorEmail: diretorEmail.trim(),
-        diretorSenhaTemporaria: diretorSenha,
         comCustosIniciais,
       })
       setModalCriar(false)
       setCredencial({
         empresa: res.empresa.nomeFantasia,
-        email: res.diretor.email,
-        senha: res.senhaTemporaria,
+        email: res.conviteEnviadoPara,
         nome: res.diretor.nomeCompleto,
         custosIniciais: res.custosIniciais ?? 0,
       })
@@ -256,180 +271,208 @@ export function OpsEmpresas() {
     }
   }
 
-  const copiar = async () => {
-    if (!credencial) return
-    const texto = `Glazia — acesso do Diretor\nEmpresa: ${credencial.empresa}\nNome: ${credencial.nome}\nE-mail: ${credencial.email}\nSenha temporária: ${credencial.senha}\n\nPeça para trocar a senha em Configurações após o login.`
-    await navigator.clipboard.writeText(texto)
-    setCopiado(true)
-    setTimeout(() => setCopiado(false), 2200)
-  }
-
   return (
     <div className="ops-page">
-      <header className="ops-hero">
-        <div>
-          <p className="ops-kicker">Carteira de clientes</p>
-          <h1 className="ops-display">Empresas Glazia</h1>
-          <p className="ops-hero-sub">
-            Provisionamento, planos e suspensão — sem SQL no dia a dia.
-          </p>
-        </div>
-        <div className="ops-hero-actions">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => void carregar()}
-            disabled={loading}
-          >
-            <RefreshCw size={16} className={loading ? 'spin' : undefined} />
-            Atualizar
-          </button>
-          <button type="button" className="btn btn-accent" onClick={abrirCriar}>
-            <Plus size={16} />
-            Nova empresa
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow="Carteira de clientes"
+        title="Empresas Glazia"
+        description="Provisionamento, planos e suspensão — sem SQL no dia a dia."
+        actions={
+          <>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => void carregar()}
+              disabled={loading}
+            >
+              <RefreshCw size={16} className={loading ? 'spin' : undefined} />
+              Atualizar
+            </button>
+            <button type="button" className="btn btn-primary" onClick={abrirCriar}>
+              <Plus size={16} />
+              Nova empresa
+            </button>
+          </>
+        }
+      />
 
-      <section className="ops-metrics">
-        {[
-          { label: 'Clientes', value: resumo?.totalEmpresas ?? '—', hint: 'total' },
-          { label: 'Ativas', value: resumo?.ativas ?? '—', hint: 'pagando' },
-          { label: 'Trial', value: resumo?.trial ?? '—', hint: 'onboarding' },
-          { label: 'Suspensas', value: resumo?.suspensas ?? '—', hint: 'bloqueio' },
-          {
-            label: 'Usuários',
-            value: resumo?.usuariosAtivos ?? '—',
-            hint: 'ativos',
-          },
-        ].map((m, i) => (
-          <motion.div
+      <section className="kpi-row cols-5" aria-label="Resumo da carteira">
+        {(
+          [
+            { label: 'Clientes', value: resumo?.totalEmpresas, hint: 'total' },
+            { label: 'Ativas', value: resumo?.ativas, hint: 'pagando', tone: 'pos' },
+            { label: 'Trial', value: resumo?.trial, hint: 'onboarding', tone: 'accent' },
+            { label: 'Suspensas', value: resumo?.suspensas, hint: 'bloqueio', tone: 'neg' },
+            { label: 'Usuários', value: resumo?.usuariosAtivos, hint: 'ativos' },
+          ] as const
+        ).map((m) => (
+          <KpiCard
             key={m.label}
-            className="ops-metric"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.05 * i, duration: 0.4 }}
-          >
-            <span>{m.label}</span>
-            <strong>{m.value}</strong>
-            <em>{m.hint}</em>
-          </motion.div>
+            label={m.label}
+            value={m.value ?? '—'}
+            tone={'tone' in m ? m.tone : undefined}
+            meta={m.hint}
+          />
         ))}
       </section>
 
-      <div className="ops-toolbar">
-        <div className="ops-search">
-          <Search size={16} />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar empresa, contato ou e-mail"
-          />
-        </div>
-        <div className="ops-filters" role="tablist">
+      <div className="toolbar boxed ops-toolbar">
+        <div className="segmented ops-filtros" role="tablist" aria-label="Status">
           {(['todas', 'ativa', 'trial', 'inativa', 'suspensa', 'cancelada'] as const).map(
             (f) => (
               <button
                 key={f}
                 type="button"
-                className={`ops-filter${filtro === f ? ' ativo' : ''}`}
+                role="tab"
+                aria-selected={filtro === f}
+                className={filtro === f ? 'active' : undefined}
                 onClick={() => setFiltro(f)}
               >
-                {f}
+                {STATUS_LABEL[f]}
               </button>
             ),
           )}
         </div>
+        <label htmlFor="ops-busca" className="sr-only">
+          Buscar
+        </label>
+        <div className="field-affix ops-search">
+          <Search size={16} className="affix" />
+          <input
+            id="ops-busca"
+            className="input"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar empresa, contato ou e-mail"
+          />
+        </div>
       </div>
 
-      {erro && <p className="lanc-error">{erro}</p>}
+      {erro && (
+        <div className="notice" data-tone="neg" role="alert">
+          {erro}
+        </div>
+      )}
 
       {loading ? (
-        <div className="ops-empty">
-          <Loader2 className="spin" size={22} /> Carregando carteira…
+        <div className="glass loading-inline">
+          <GlaziaSpinner size={18} /> Carregando carteira…
         </div>
       ) : filtradas.length === 0 ? (
-        <div className="ops-empty">
-          <Building2 size={28} />
-          <p>Nenhuma empresa neste filtro.</p>
-          <button type="button" className="btn btn-accent" onClick={abrirCriar}>
-            <Sparkles size={16} /> Criar a primeira
-          </button>
+        <div className="glass">
+          <EmptyState
+            title="Nenhuma empresa neste filtro."
+            action={
+              <button type="button" className="btn btn-primary" onClick={abrirCriar}>
+                <Plus size={16} /> Nova empresa
+              </button>
+            }
+          />
         </div>
       ) : (
-        <ul className="ops-empresa-list">
-          {filtradas.map((e, index) => (
-            <motion.li
-              key={e.idEmpresa}
-              className={`ops-empresa-card ops-empresa-${e.status}`}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: Math.min(index * 0.03, 0.3) }}
-            >
-              <button
-                type="button"
-                className="ops-empresa-main"
-                onClick={() => abrirEditar(e)}
-              >
-                <div className="ops-empresa-mark">
-                  {e.nomeFantasia.charAt(0).toUpperCase()}
-                </div>
-                <div className="ops-empresa-copy">
-                  <div className="ops-empresa-title">
-                    <strong>{e.nomeFantasia}</strong>
+        <div className="table-wrap glass">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Empresa</th>
+                <th>Status</th>
+                <th>Plano</th>
+                <th className="num">Usuários</th>
+                <th>Último login</th>
+                <th className="actions">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtradas.map((e) => (
+                <tr
+                  key={e.idEmpresa}
+                  className={
+                    e.status === 'suspensa' || e.status === 'cancelada'
+                      ? 'muted-row'
+                      : undefined
+                  }
+                >
+                  <td>
+                    <button
+                      type="button"
+                      className="ops-empresa-link"
+                      onClick={() => abrirEditar(e)}
+                    >
+                      <span className="ops-empresa-mark" aria-hidden="true">
+                        {e.nomeFantasia.charAt(0).toUpperCase()}
+                      </span>
+                      <span>
+                        <span className="strong">{e.nomeFantasia}</span>
+                        <span className="cell-sub">
+                          {e.contatoNome || 'Sem contato'} ·{' '}
+                          {e.contatoEmail || 'sem e-mail'}
+                        </span>
+                      </span>
+                    </button>
+                  </td>
+                  <td>
                     <StatusPill status={e.status} />
-                    <span className="ops-plano">{labelPlano(e.plano)}</span>
-                  </div>
-                  <p>
-                    {e.contatoNome || 'Sem contato'} ·{' '}
-                    {e.contatoEmail || 'sem e-mail'}
-                  </p>
-                  <p className="ops-empresa-meta">
-                    {e.usuariosAtivos}/{e.usuariosTotal} usuários · último login{' '}
-                    {formatRelativo(e.ultimoLogin)}
-                  </p>
-                </div>
-              </button>
-              <div className="ops-empresa-actions">
-                {e.status === 'suspensa' ||
-                e.status === 'cancelada' ||
-                e.status === 'inativa' ? (
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() =>
-                      setConfirmStatus({ empresa: e, status: 'ativa' })
-                    }
-                  >
-                    <PlayCircle size={16} /> Reativar
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() =>
-                      setConfirmStatus({ empresa: e, status: 'suspensa' })
-                    }
-                  >
-                    <PauseCircle size={16} /> Suspender
-                  </button>
-                )}
-                {e.status !== 'cancelada' && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    title="Cancelar contrato"
-                    onClick={() =>
-                      setConfirmStatus({ empresa: e, status: 'cancelada' })
-                    }
-                  >
-                    <Ban size={16} />
-                  </button>
-                )}
-              </div>
-            </motion.li>
-          ))}
-        </ul>
+                  </td>
+                  <td title={labelPlano(e.plano)}>{planoCurto(e.plano)}</td>
+                  <td className="num">
+                    {e.usuariosAtivos}
+                    <span className="cell-muted">/{e.usuariosTotal}</span>
+                  </td>
+                  <td className="cell-muted">{formatRelativo(e.ultimoLogin)}</td>
+                  <td className="actions">
+                    <div className="btn-group">
+                      {e.status === 'suspensa' ||
+                      e.status === 'cancelada' ||
+                      e.status === 'inativa' ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() =>
+                            setConfirmStatus({ empresa: e, status: 'ativa' })
+                          }
+                        >
+                          <PlayCircle size={15} /> Reativar
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() =>
+                            setConfirmStatus({ empresa: e, status: 'suspensa' })
+                          }
+                        >
+                          <PauseCircle size={15} /> Suspender
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-icon sm quiet"
+                        title="Editar"
+                        aria-label={`Editar ${e.nomeFantasia}`}
+                        onClick={() => abrirEditar(e)}
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      {e.status !== 'cancelada' && (
+                        <button
+                          type="button"
+                          className="btn-icon sm quiet danger"
+                          title="Cancelar contrato"
+                          aria-label={`Cancelar contrato de ${e.nomeFantasia}`}
+                          onClick={() =>
+                            setConfirmStatus({ empresa: e, status: 'cancelada' })
+                          }
+                        >
+                          <Ban size={15} />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <AnimatePresence>
@@ -449,7 +492,7 @@ export function OpsEmpresas() {
                 </div>
                 <button
                   type="button"
-                  className="btn-icon"
+                  className="btn-icon sm quiet"
                   onClick={() => setModalCriar(false)}
                   aria-label="Fechar"
                 >
@@ -562,25 +605,10 @@ export function OpsEmpresas() {
                     required
                   />
                 </div>
-                <div className="field ops-span-2">
-                  <label htmlFor="op-dsenha">Senha temporária</label>
-                  <div className="ops-senha-row">
-                    <input
-                      id="op-dsenha"
-                      value={diretorSenha}
-                      onChange={(e) => setDiretorSenha(e.target.value)}
-                      required
-                      minLength={6}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
-                      onClick={() => setDiretorSenha(gerarSenha())}
-                    >
-                      Gerar
-                    </button>
-                  </div>
-                </div>
+                <p className="ops-span-2 ops-nota">
+                  O Diretor recebe um convite neste e-mail, cria a própria senha
+                  e, no primeiro acesso, passa pelo assistente de configuração.
+                </p>
               </div>
 
               <label className="ops-check">
@@ -595,7 +623,11 @@ export function OpsEmpresas() {
                 </span>
               </label>
 
-              {erroForm && <p className="lanc-error">{erroForm}</p>}
+              {erroForm && (
+                <div className="notice" data-tone="neg" role="alert">
+                  {erroForm}
+                </div>
+              )}
 
               <div className="ops-modal-actions">
                 <button
@@ -606,10 +638,10 @@ export function OpsEmpresas() {
                 >
                   Cancelar
                 </button>
-                <button type="submit" className="btn btn-accent" disabled={busy}>
+                <button type="submit" className="btn btn-primary" disabled={busy}>
                   {busy ? (
                     <>
-                      <Loader2 className="spin" size={16} /> Criando…
+                      <GlaziaSpinner size={16} /> Criando…
                     </>
                   ) : (
                     <>
@@ -640,7 +672,7 @@ export function OpsEmpresas() {
                 </div>
                 <button
                   type="button"
-                  className="btn-icon"
+                  className="btn-icon sm quiet"
                   onClick={() => setEditando(null)}
                 >
                   <X size={18} />
@@ -710,7 +742,11 @@ export function OpsEmpresas() {
                   />
                 </div>
               </div>
-              {erroForm && <p className="lanc-error">{erroForm}</p>}
+              {erroForm && (
+                <div className="notice" data-tone="neg" role="alert">
+                  {erroForm}
+                </div>
+              )}
               <div className="ops-modal-actions">
                 <button
                   type="button"
@@ -719,7 +755,7 @@ export function OpsEmpresas() {
                 >
                   Fechar
                 </button>
-                <button type="submit" className="btn btn-accent" disabled={busy}>
+                <button type="submit" className="btn btn-primary" disabled={busy}>
                   {busy ? 'Salvando…' : 'Salvar alterações'}
                 </button>
               </div>
@@ -755,7 +791,9 @@ export function OpsEmpresas() {
               </button>
               <button
                 type="button"
-                className="btn btn-accent"
+                className={
+                  confirmStatus.status === 'ativa' ? 'btn btn-primary' : 'btn btn-danger'
+                }
                 disabled={busy}
                 onClick={() => void aplicarStatus()}
               >
@@ -769,10 +807,12 @@ export function OpsEmpresas() {
       {credencial && (
         <div className="ops-backdrop">
           <div className="ops-modal ops-modal-sm">
-            <p className="ops-kicker">Acesso gerado</p>
-            <h2>Diretor pronto</h2>
+            <p className="ops-kicker">Convite enviado</p>
+            <h2>Empresa criada</h2>
             <p>
-              Envie fora do Glazia. A senha não fica em texto puro no banco.
+              O Diretor recebeu o convite por e-mail e cria a própria senha pelo
+              link (vale 1 hora; se vencer, ele pode usar “Esqueci minha
+              senha” no login).
               {credencial.custosIniciais > 0
                 ? ` Foram criados ${credencial.custosIniciais} custos fixos ilustrativos.`
                 : ''}
@@ -790,26 +830,14 @@ export function OpsEmpresas() {
                 <dt>E-mail</dt>
                 <dd>{credencial.email}</dd>
               </div>
-              <div>
-                <dt>Senha</dt>
-                <dd className="ops-mono">{credencial.senha}</dd>
-              </div>
             </dl>
             <div className="ops-modal-actions">
               <button
                 type="button"
-                className="btn btn-ghost"
+                className="btn btn-primary"
                 onClick={() => setCredencial(null)}
               >
-                Fechar
-              </button>
-              <button
-                type="button"
-                className="btn btn-accent"
-                onClick={() => void copiar()}
-              >
-                {copiado ? <Check size={16} /> : <Copy size={16} />}
-                {copiado ? 'Copiado' : 'Copiar credenciais'}
+                Entendi
               </button>
             </div>
           </div>

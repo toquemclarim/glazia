@@ -1,0 +1,392 @@
+/* ==========================================================================
+   Glazia Platform Ops — console interno (/ops).
+   O login usa o AuthShell (auth.css); aqui ficam a moldura e a carteira.
+   ========================================================================== */
+
+/* —— Moldura —————————————————————————————————————————————————————————— */
+.ops-shell {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: var(--nav-width) minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.ops-rail {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--overlay-bg);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border-right: 1px solid var(--line-default);
+  box-shadow: var(--overlay-edge);
+}
+
+.ops-rail-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  height: var(--header-h);
+  padding: 0 var(--sp-4) 0 var(--sp-5);
+  border-bottom: 1px solid var(--line-subtle);
+  flex-shrink: 0;
+}
+
+.ops-rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  padding: var(--sp-4) var(--sp-3);
+}
+
+.ops-rail-group {
+  padding: 0 var(--sp-3) 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+/* Mesmo item da navegação do app (shell.css › .nav-item). */
+.ops-rail-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-sm);
+  color: var(--text-muted-c);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  text-align: left;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+
+.ops-rail-item:hover {
+  background: var(--state-hover);
+  color: var(--text-strong);
+}
+
+.ops-rail-item.active {
+  background: var(--state-selected);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.ops-rail-item.active svg {
+  color: var(--accent-c);
+}
+
+.ops-rail-item:focus-visible {
+  box-shadow: var(--focus-ring-inset);
+}
+
+.ops-rail-foot {
+  padding: var(--sp-3);
+  border-top: 1px solid var(--line-subtle);
+}
+
+.ops-rail-user {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1);
+}
+
+.ops-rail-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-full);
+  background: var(--accent-soft-c);
+  color: var(--accent-c);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.ops-rail-user-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.ops-rail-user-text strong {
+  display: block;
+  overflow: hidden;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ops-rail-user-text span {
+  font-size: var(--fs-11);
+  color: var(--text-faint);
+}
+
+.ops-main {
+  width: 100%;
+  max-width: 1440px;
+  padding: var(--sp-6);
+  animation: ui-enter var(--dur-3) var(--ease-glass) backwards;
+}
+
+/* —— Carteira de empresas ————————————————————————————————————————————— */
+.ops-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+/* O espaçamento vem do gap da página, não da margem de cada bloco. */
+.ops-page > * {
+  margin-bottom: 0;
+}
+
+.ops-toolbar {
+  justify-content: space-between;
+}
+
+.ops-search {
+  flex: 1;
+  max-width: 380px;
+}
+
+.ops-empresa-link {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+}
+
+.ops-empresa-link:hover .strong {
+  color: var(--accent-c);
+}
+
+.ops-empresa-link:focus-visible {
+  border-radius: var(--r-xs);
+  box-shadow: var(--focus-ring);
+}
+
+.ops-empresa-mark {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-sm);
+  background: var(--accent-soft-c);
+  color: var(--accent-c);
+  font-family: var(--font-display);
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+
+/* —— Modais (criar, editar, confirmar, convite) ——————————————————————— */
+.ops-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: var(--sp-4);
+  background: var(--scrim);
+  animation: ui-fade var(--dur-2) var(--ease-out);
+}
+
+.ops-modal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  width: min(720px, 100%);
+  max-height: calc(100dvh - 48px);
+  overflow: auto;
+  padding: var(--sp-6);
+  background: var(--overlay-bg-strong);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-lg);
+  box-shadow: var(--elev-3), var(--overlay-edge);
+}
+
+.ops-modal-sm {
+  width: min(460px, 100%);
+}
+
+.ops-modal-sm > p {
+  font-size: var(--fs-14);
+  line-height: var(--lh-base);
+  color: var(--text-default);
+}
+
+.ops-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.ops-modal-head h2,
+.ops-modal-sm h2 {
+  font-size: var(--fs-20);
+  font-weight: 600;
+}
+
+.ops-kicker {
+  margin-bottom: 2px;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--accent-c);
+}
+
+.ops-modal-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-3) var(--sp-4);
+}
+
+.ops-span-2 {
+  grid-column: 1 / -1;
+}
+
+.ops-nota {
+  font-size: var(--fs-13);
+  line-height: var(--lh-base);
+  color: var(--text-muted-c);
+}
+
+.ops-section-label {
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line-subtle);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.ops-field-hint {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-12);
+  line-height: var(--lh-snug);
+  color: var(--text-muted-c);
+}
+
+.ops-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  font-size: var(--fs-13);
+  line-height: var(--lh-base);
+  color: var(--text-muted-c);
+  cursor: pointer;
+}
+
+.ops-check input {
+  margin-top: 3px;
+  accent-color: var(--accent-c);
+}
+
+.ops-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line-subtle);
+}
+
+.ops-cred-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-3) var(--sp-4);
+  padding: var(--sp-4);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-md);
+  background: var(--surface-sunken);
+}
+
+.ops-cred-grid dt {
+  margin-bottom: 2px;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.ops-cred-grid dd {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  word-break: break-word;
+}
+
+/* —— Telas estreitas: a coluna vira barra superior ———————————————————— */
+@media (max-width: 960px) {
+  .ops-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ops-rail {
+    z-index: var(--z-topbar);
+    flex-direction: row;
+    align-items: center;
+    height: var(--header-h);
+    border-right: 0;
+    border-bottom: 1px solid var(--line-default);
+  }
+
+  .ops-rail-brand {
+    flex: 1;
+    justify-content: flex-start;
+    border-bottom: 0;
+  }
+
+  .ops-rail-nav,
+  .ops-rail-user-text,
+  .ops-rail-avatar {
+    display: none;
+  }
+
+  .ops-rail-foot {
+    padding: 0 var(--sp-3);
+    border-top: 0;
+  }
+
+  .ops-main {
+    padding: var(--sp-5) var(--sp-4);
+  }
+
+  .ops-search {
+    max-width: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .ops-modal {
+    padding: var(--sp-5);
+  }
+
+  .ops-modal-grid,
+  .ops-cred-grid {
+    grid-template-columns: 1fr;
+  }
+}

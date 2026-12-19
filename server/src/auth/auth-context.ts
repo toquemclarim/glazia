@@ -12,18 +12,6 @@ export interface AuthContext {
   dataNascimento: string | null;
 }
 
-export interface JwtPayload {
-  sub: string;
-  email: string;
-  empresaId: string;
-  nome: string;
-  cargo: Cargo;
-  dataNascimento?: string | null;
-  /** Emitido pelo jsonwebtoken (segundos Unix). */
-  iat?: number;
-  exp?: number;
-}
-
 export interface AuthenticatedRequest {
   auth: AuthContext;
   headers: Record<string, string | string[] | undefined>;

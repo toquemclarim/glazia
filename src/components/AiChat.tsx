@@ -395,7 +395,7 @@ export function AiChat() {
               <div className="ai-chat-header-actions">
                 <button
                   type="button"
-                  className="btn-icon"
+                  className="btn-icon sm quiet"
                   onClick={reiniciar}
                   disabled={typing || soWelcome}
                   aria-label="Nova consulta"
@@ -406,7 +406,7 @@ export function AiChat() {
                 <button
                   ref={closeBtnRef}
                   type="button"
-                  className="btn-icon"
+                  className="btn-icon sm quiet"
                   onClick={() => setOpen(false)}
                   aria-label="Fechar"
                 >

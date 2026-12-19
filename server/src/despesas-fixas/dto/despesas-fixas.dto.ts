@@ -49,6 +49,14 @@ export class CriarDespesaFixaDto {
   @IsString()
   @MaxLength(500)
   observacao?: string;
+
+  /**
+   * Lança como pagas as parcelas desde o início da análise até ontem
+   * (a empresa começou a registrar em data passada e já pagou esses meses).
+   */
+  @IsOptional()
+  @IsBoolean()
+  retroativoPago?: boolean;
 }
 
 export class AtualizarDespesaFixaDto {
@@ -96,4 +104,21 @@ export class AtualizarDespesaFixaDto {
   @IsString()
   @MaxLength(500)
   observacao?: string | null;
+
+  /** Igual ao do cadastro: confirma como pagas as parcelas passadas. */
+  @IsOptional()
+  @IsBoolean()
+  retroativoPago?: boolean;
+}
+
+export class MarcarPagoDto {
+  @IsOptional()
+  @IsString()
+  idTransacao?: string;
+
+  /** Dia em que foi pago (YYYY-MM-DD). Vazio = hoje. */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  dataPagamento?: string;
 }

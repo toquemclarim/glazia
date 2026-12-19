@@ -1,7 +1,10 @@
-import { Loader2, X } from 'lucide-react'
+import {
+  X,
+} from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { atualizarCliente, criarCliente } from '../services/api'
 import type { Cliente, CriarClientePayload } from '../types'
+import { GlaziaSpinner } from './ui/GlaziaSpinner'
 
 type Props = {
   open: boolean
@@ -197,7 +200,7 @@ export function ClienteFormModal({
           </div>
           <button
             type="button"
-            className="btn-icon"
+            className="btn-icon sm quiet"
             onClick={fechar}
             aria-label="Fechar"
           >
@@ -373,8 +376,8 @@ export function ClienteFormModal({
           </div>
 
           <p className="cliente-section-label">Endereço</p>
-          <div className="df-form-row">
-            <div className="field" style={{ maxWidth: 140 }}>
+          <div className="df-form-row cliente-endereco-1">
+            <div className="field">
               <label htmlFor="cli-cep">CEP</label>
               <input
                 id="cli-cep"
@@ -392,7 +395,7 @@ export function ClienteFormModal({
                 maxLength={160}
               />
             </div>
-            <div className="field" style={{ maxWidth: 100 }}>
+            <div className="field">
               <label htmlFor="cli-num">Nº</label>
               <input
                 id="cli-num"
@@ -402,7 +405,7 @@ export function ClienteFormModal({
               />
             </div>
           </div>
-          <div className="df-form-row">
+          <div className="df-form-row cliente-endereco-2">
             <div className="field">
               <label htmlFor="cli-comp">Complemento</label>
               <input
@@ -430,7 +433,7 @@ export function ClienteFormModal({
                 maxLength={80}
               />
             </div>
-            <div className="field" style={{ maxWidth: 80 }}>
+            <div className="field">
               <label htmlFor="cli-uf">UF</label>
               <input
                 id="cli-uf"
@@ -438,7 +441,7 @@ export function ClienteFormModal({
                 onChange={set('uf')}
                 maxLength={2}
                 placeholder="SP"
-                style={{ textTransform: 'uppercase' }}
+                className="cliente-uf"
               />
             </div>
           </div>
@@ -472,7 +475,7 @@ export function ClienteFormModal({
             <button type="submit" className="btn btn-accent" disabled={saving}>
               {saving ? (
                 <>
-                  <Loader2 className="spin" size={16} /> Salvando…
+                  <GlaziaSpinner size={16} /> Salvando…
                 </>
               ) : editando ? (
                 'Salvar alterações'

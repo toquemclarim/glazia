@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import type { AuthContext } from '../auth/auth-context';
 import { CurrentAuth } from '../auth/current-auth.decorator';
-import { assertPlatform } from '../auth/roles';
+import { SomentePlatform } from '../auth/acesso.decorator';
 import {
   AlterarStatusEmpresaDto,
   AtualizarEmpresaPlatformDto,
@@ -9,25 +9,23 @@ import {
 } from './dto/platform.dto';
 import { PlatformService } from './platform.service';
 
+@SomentePlatform()
 @Controller('platform')
 export class PlatformController {
   constructor(private readonly platformService: PlatformService) {}
 
   @Get('resumo')
-  resumo(@CurrentAuth() auth: AuthContext) {
-    assertPlatform(auth);
+  resumo() {
     return this.platformService.resumo();
   }
 
   @Get('empresas')
-  listar(@CurrentAuth() auth: AuthContext) {
-    assertPlatform(auth);
+  listar() {
     return this.platformService.listarEmpresas();
   }
 
   @Get('empresas/:id')
   obter(@CurrentAuth() auth: AuthContext, @Param('id') id: string) {
-    assertPlatform(auth);
     return this.platformService.obterEmpresa(id);
   }
 
@@ -36,7 +34,6 @@ export class PlatformController {
     @CurrentAuth() auth: AuthContext,
     @Body() body: CriarEmpresaPlatformDto,
   ) {
-    assertPlatform(auth);
     return this.platformService.criarEmpresa(body);
   }
 
@@ -46,7 +43,6 @@ export class PlatformController {
     @Param('id') id: string,
     @Body() body: AtualizarEmpresaPlatformDto,
   ) {
-    assertPlatform(auth);
     return this.platformService.atualizarEmpresa(id, body);
   }
 
@@ -56,7 +52,6 @@ export class PlatformController {
     @Param('id') id: string,
     @Body() body: AlterarStatusEmpresaDto,
   ) {
-    assertPlatform(auth);
     return this.platformService.alterarStatus(id, body);
   }
 }

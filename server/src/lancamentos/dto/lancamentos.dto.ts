@@ -117,7 +117,9 @@ export class CriarVendaDto {
 
   /** Matrícula (PK) do cliente em dim_cliente — obrigatória. */
   @IsString()
-  @Matches(/^\d{8}$/, { message: 'idCliente deve ser a matrícula de 8 dígitos' })
+  @Matches(/^\d{8}$/, {
+    message: 'idCliente deve ser a matrícula de 8 dígitos',
+  })
   idCliente!: string;
 
   /** Sinal pago no ato do fechamento. Sem sinal = 100% a receber. */

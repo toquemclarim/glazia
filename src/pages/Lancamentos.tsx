@@ -1,18 +1,15 @@
 import {
   ArrowLeft,
-  Check,
+  ChevronRight,
   Frame,
   Layers,
-  Loader2,
   List,
-  Minus,
   Pencil,
   Plus,
   Trash2,
   TrendingDown,
   TrendingUp,
   Wrench,
-  X,
 } from 'lucide-react'
 import {
   useCallback,
@@ -61,6 +58,10 @@ import {
   type PoliticaCorLinha,
   type TipoCorPrincipal,
 } from '../utils/coresVenda'
+import { GlaziaSpinner } from '../components/ui/GlaziaSpinner'
+import { EmptyState } from '../components/ui/EmptyState'
+import { PageHeader } from '../components/ui/PageHeader'
+import { useToast } from '../components/ui/toast-context'
 
 type Modo = null | 'venda' | 'custo' | 'gerenciar' | 'gerenciar-custos'
 
@@ -170,11 +171,11 @@ const TIPO_COR_UI: Array<{
 ]
 
 export function Lancamentos() {
+  const toast = useToast()
   const [modo, setModo] = useState<Modo>(null)
   const [editVendaId, setEditVendaId] = useState<string | null>(null)
   const [editCustoId, setEditCustoId] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
-  const [sucesso, setSucesso] = useState<string | null>(null)
   const [tourDemoSinal, setTourDemoSinal] = useState<
     'off' | 'escolher' | 'sim'
   >('off')
@@ -193,14 +194,12 @@ export function Lancamentos() {
       }
       if (action === 'open-venda') {
         setErro(null)
-        setSucesso(null)
         setEditVendaId(null)
         setEditCustoId(null)
         setModo('venda')
       }
       if (action === 'open-sinal-demo') {
         setErro(null)
-        setSucesso(null)
         setEditVendaId(null)
         setEditCustoId(null)
         setModo('venda')
@@ -208,14 +207,12 @@ export function Lancamentos() {
       }
       if (action === 'sinal-demo-sim') {
         setErro(null)
-        setSucesso(null)
         setEditVendaId(null)
         setModo('venda')
         setTourDemoSinal('sim')
       }
       if (action === 'open-custo') {
         setErro(null)
-        setSucesso(null)
         setEditCustoId(null)
         setModo('custo')
       }
@@ -226,15 +223,11 @@ export function Lancamentos() {
     <div className="lanc-page">
       {modo === null && (
         <>
-          <header className="lanc-intro fade-up">
-            <p className="section-title" style={{ marginBottom: '0.35rem' }}>
-              Operação do dia
-            </p>
-            <h2 className="lanc-title">O que você quer lançar?</h2>
-            <p className="lanc-subtitle">
-              Formulários com menus do catálogo. Os fatos vão para o analytics.
-            </p>
-          </header>
+          <PageHeader
+            eyebrow="Operação do dia"
+            title="O que você quer lançar?"
+            description="Formulários com menus do catálogo. Os fatos vão para o analytics."
+          />
 
           <div className="lanc-hub">
             <button
@@ -243,22 +236,18 @@ export function Lancamentos() {
               className="lanc-choice glass sale fade-up fade-up-delay-1"
               onClick={() => {
                 setErro(null)
-                setSucesso(null)
                 setEditVendaId(null)
                 setModo('venda')
               }}
             >
-              <span className="lanc-choice-orb" aria-hidden="true" />
               <span className="lanc-choice-icon">
-                <TrendingUp size={28} />
+                <TrendingUp size={20} />
               </span>
               <span className="lanc-choice-copy">
                 <strong>Lançar venda</strong>
                 <span>Itens, valores e previsão de recebimento</span>
               </span>
-              <span className="lanc-choice-pulse plus" aria-hidden="true">
-                <Plus size={16} />
-              </span>
+              <ChevronRight size={18} className="lanc-choice-go" aria-hidden="true" />
             </button>
 
             <button
@@ -267,42 +256,37 @@ export function Lancamentos() {
               className="lanc-choice glass cost fade-up fade-up-delay-2"
               onClick={() => {
                 setErro(null)
-                setSucesso(null)
                 setEditCustoId(null)
                 setModo('custo')
               }}
             >
-              <span className="lanc-choice-orb" aria-hidden="true" />
               <span className="lanc-choice-icon">
-                <TrendingDown size={28} />
+                <TrendingDown size={20} />
               </span>
               <span className="lanc-choice-copy">
                 <strong>Lançar custo</strong>
                 <span>Estoque ou associado a uma venda</span>
               </span>
-              <span className="lanc-choice-pulse minus" aria-hidden="true">
-                <Minus size={16} />
-              </span>
+              <ChevronRight size={18} className="lanc-choice-go" aria-hidden="true" />
             </button>
 
             <button
               type="button"
               data-tour="lanc-gerenciar"
-              className="lanc-choice glass fade-up fade-up-delay-3"
+              className="lanc-choice glass neutral fade-up fade-up-delay-3"
               onClick={() => {
                 setErro(null)
-                setSucesso(null)
                 setModo('gerenciar')
               }}
             >
-              <span className="lanc-choice-orb" aria-hidden="true" />
               <span className="lanc-choice-icon">
-                <List size={28} />
+                <List size={20} />
               </span>
               <span className="lanc-choice-copy">
                 <strong>Gerenciar vendas</strong>
                 <span>Editar ou excluir lançamentos recentes</span>
               </span>
+              <ChevronRight size={18} className="lanc-choice-go" aria-hidden="true" />
             </button>
 
             <button
@@ -311,18 +295,17 @@ export function Lancamentos() {
               className="lanc-choice glass cost fade-up fade-up-delay-3"
               onClick={() => {
                 setErro(null)
-                setSucesso(null)
                 setModo('gerenciar-custos')
               }}
             >
-              <span className="lanc-choice-orb" aria-hidden="true" />
               <span className="lanc-choice-icon">
-                <List size={28} />
+                <List size={20} />
               </span>
               <span className="lanc-choice-copy">
                 <strong>Gerenciar custos</strong>
                 <span>Estoque e custos associados a vendas</span>
               </span>
+              <ChevronRight size={18} className="lanc-choice-go" aria-hidden="true" />
             </button>
           </div>
         </>
@@ -337,7 +320,7 @@ export function Lancamentos() {
             setModo(editVendaId ? 'gerenciar' : null)
           }}
           onDone={(msg) => {
-            setSucesso(msg)
+            toast.success(msg)
             setEditVendaId(null)
             setModo(null)
           }}
@@ -354,7 +337,7 @@ export function Lancamentos() {
             setEditVendaId(id)
             setModo('venda')
           }}
-          onDeleted={(msg) => setSucesso(msg)}
+          onDeleted={(msg) => toast.success(msg)}
           erro={erro}
           setErro={setErro}
         />
@@ -368,7 +351,7 @@ export function Lancamentos() {
             setEditCustoId(id)
             setModo('custo')
           }}
-          onDeleted={(msg) => setSucesso(msg)}
+          onDeleted={(msg) => toast.success(msg)}
           erro={erro}
           setErro={setErro}
         />
@@ -382,7 +365,7 @@ export function Lancamentos() {
             setModo(editCustoId ? 'gerenciar-custos' : null)
           }}
           onDone={(msg) => {
-            setSucesso(msg)
+            toast.success(msg)
             setEditCustoId(null)
             setModo(null)
           }}
@@ -391,23 +374,6 @@ export function Lancamentos() {
         />
       )}
 
-      {sucesso &&
-        (modo === null ||
-          modo === 'gerenciar' ||
-          modo === 'gerenciar-custos') && (
-        <div className="lanc-toast success glass fade-up" role="status">
-          <Check size={18} />
-          <span>{sucesso}</span>
-          <button
-            type="button"
-            className="btn-icon"
-            onClick={() => setSucesso(null)}
-            aria-label="Fechar"
-          >
-            <X size={16} />
-          </button>
-        </div>
-      )}
     </div>
   )
 }
@@ -430,7 +396,7 @@ function FormShell({
       <div className="lanc-form-layout">
         <div className="lanc-form-main">
           <div className="lanc-wizard-top">
-            <button type="button" className="btn-ghost lanc-back" onClick={onBack}>
+            <button type="button" className="btn btn-ghost btn-sm lanc-back" onClick={onBack}>
               <ArrowLeft size={16} /> Voltar
             </button>
             <h2>{title}</h2>
@@ -1095,7 +1061,7 @@ function FormVenda({
     >
       {loading ? (
         <p className="lanc-muted">
-          <Loader2 className="spin" size={16} /> Carregando catálogo…
+          <GlaziaSpinner size={16} /> Carregando catálogo…
         </p>
       ) : (
         <form className="lanc-form-grid" onSubmit={(e) => void salvar(e)}>
@@ -1178,9 +1144,7 @@ function FormVenda({
                     onChange={(linha) => updateItem(item.key, { linha })}
                   />
                   {carregandoLinha === item.linha && (
-                    <span className="lanc-muted" style={{ fontSize: '0.75rem' }}>
-                      Carregando produtos…
-                    </span>
+                    <span className="field-hint">Carregando produtos…</span>
                   )}
                 </div>
 
@@ -1667,7 +1631,7 @@ function FormVenda({
             >
               {salvando ? (
                 <>
-                  <Loader2 className="spin" size={16} /> Salvando…
+                  <GlaziaSpinner size={16} /> Salvando…
                 </>
               ) : editando ? (
                 'Salvar alterações'
@@ -1729,7 +1693,7 @@ function FormVenda({
             >
               {salvando ? (
                 <>
-                  <Loader2 className="spin" size={16} /> Salvando…
+                  <GlaziaSpinner size={16} /> Salvando…
                 </>
               ) : (
                 'Sim, salvar edição'
@@ -1764,7 +1728,7 @@ function FormVenda({
               >
                 {salvando ? (
                   <>
-                    <Loader2 className="spin" size={16} /> Salvando…
+                    <GlaziaSpinner size={16} /> Salvando…
                   </>
                 ) : (
                   'Não, o valor fica completo'
@@ -1784,7 +1748,7 @@ function FormVenda({
             </div>
           ) : (
             <>
-              <div className="field" style={{ marginBottom: '0.75rem' }}>
+              <div className="field df-confirm-field">
                 <label htmlFor="valor-sinal">Valor do sinal (R$)</label>
                 <input
                   id="valor-sinal"
@@ -1835,7 +1799,7 @@ function FormVenda({
                 >
                   {salvando ? (
                     <>
-                      <Loader2 className="spin" size={16} /> Salvando…
+                      <GlaziaSpinner size={16} /> Salvando…
                     </>
                   ) : (
                     'Confirmar venda'
@@ -1845,7 +1809,7 @@ function FormVenda({
             </>
           )}
           {sinalModo === 'escolher' && (
-            <div className="df-form-actions" style={{ marginTop: '0.85rem' }}>
+            <div className="df-form-actions df-confirm-foot">
               <button
                 type="button"
                 className="btn btn-ghost"
@@ -1899,11 +1863,7 @@ function FormVenda({
             </div>
           ) : (
             <>
-              <div
-                className="field"
-                data-tour="sinal-demo-valor"
-                style={{ marginBottom: '0.75rem' }}
-              >
+              <div className="field df-confirm-field" data-tour="sinal-demo-valor">
                 <label htmlFor="valor-sinal-demo">Valor do sinal (R$)</label>
                 <input
                   id="valor-sinal-demo"
@@ -1991,13 +1951,13 @@ function GerenciarVendas({
   return (
     <div className="lanc-form-shell glass fade-up sale">
       <div className="lanc-wizard-top">
-        <button type="button" className="btn-ghost lanc-back" onClick={onBack}>
+        <button type="button" className="btn btn-ghost btn-sm lanc-back" onClick={onBack}>
           <ArrowLeft size={16} /> Voltar
         </button>
         <h2>Gerenciar vendas</h2>
       </div>
 
-      <div className="field" style={{ marginBottom: '1rem' }}>
+      <div className="field lanc-busca">
         <label htmlFor="gerenciar-busca">Pesquisar</label>
         <input
           id="gerenciar-busca"
@@ -2009,45 +1969,57 @@ function GerenciarVendas({
 
       {loading ? (
         <p className="lanc-muted">
-          <Loader2 className="spin" size={16} /> Carregando vendas…
+          <GlaziaSpinner size={16} /> Carregando vendas…
         </p>
       ) : itens.length === 0 ? (
-        <p className="lanc-muted">Nenhuma venda encontrada.</p>
+        <EmptyState compact title="Nenhuma venda encontrada" description="Ajuste a pesquisa ou lance uma nova venda." />
       ) : (
-        <ul className="home-venc-list" style={{ margin: 0 }}>
-          {itens.map((v) => (
-            <li key={v.idVenda}>
-              <div>
-                <strong>
-                  {v.dataVenda.split('-').reverse().join('/')} ·{' '}
-                  {money(v.valorTotal)}
-                </strong>
-                <span>
-                  {[v.cliente, v.resumo].filter(Boolean).join(' · ') ||
-                    'Venda'}
-                </span>
-              </div>
-              <div style={{ display: 'flex', gap: '0.35rem' }}>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => onEdit(v.idVenda)}
-                  title="Editar"
-                >
-                  <Pencil size={14} /> Editar
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setConfirmId(v.idVenda)}
-                  title="Excluir"
-                >
-                  <Trash2 size={14} /> Excluir
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="table-wrap lanc-tabela">
+          <table className="data">
+            <thead>
+              <tr>
+                <th className="date">Data</th>
+                <th>Cliente / itens</th>
+                <th className="num">Valor</th>
+                <th className="actions">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {itens.map((v) => (
+                <tr key={v.idVenda}>
+                  <td className="date">
+                    {v.dataVenda.split('-').reverse().join('/')}
+                  </td>
+                  <td>
+                    <span className="strong">{v.cliente || 'Venda'}</span>
+                    {v.resumo && <span className="cell-sub">{v.resumo}</span>}
+                  </td>
+                  <td className="num strong">{money(v.valorTotal)}</td>
+                  <td className="actions">
+                    <div className="btn-group">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => onEdit(v.idVenda)}
+                        title="Editar"
+                      >
+                        <Pencil size={14} /> Editar
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setConfirmId(v.idVenda)}
+                        title="Excluir"
+                      >
+                        <Trash2 size={14} /> Excluir
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {erro && <p className="lanc-error">{erro}</p>}
@@ -2081,13 +2053,14 @@ function GerenciarVendas({
               </button>
               <button
                 type="button"
-                className="btn btn-accent"
+                className="btn btn-danger"
                 disabled={excluindo}
+                aria-busy={excluindo || undefined}
                 onClick={() => void confirmarExclusao()}
               >
                 {excluindo ? (
                   <>
-                    <Loader2 className="spin" size={16} /> Excluindo…
+                    <GlaziaSpinner size={16} /> Excluindo…
                   </>
                 ) : (
                   'Sim, excluir venda'

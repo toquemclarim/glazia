@@ -8,7 +8,8 @@ import {
   MinLength,
 } from 'class-validator';
 
-export class CriarUsuarioEquipeDto {
+/** O convidado recebe um e-mail do Supabase Auth e define a própria senha. */
+export class ConvidarUsuarioEquipeDto {
   @IsEmail({}, { message: 'Informe um e-mail válido' })
   email!: string;
 
@@ -20,11 +21,6 @@ export class CriarUsuarioEquipeDto {
     message: 'Cargo deve ser ADM, SOCIO ou VENDAS',
   })
   cargo!: 'ADM' | 'SOCIO' | 'VENDAS';
-
-  /** Senha temporária definida pelo Diretor — compartilhada fora do sistema. */
-  @IsString()
-  @MinLength(6, { message: 'A senha temporária deve ter pelo menos 6 caracteres' })
-  senhaTemporaria!: string;
 
   @IsOptional()
   @IsString()

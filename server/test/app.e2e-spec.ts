@@ -13,9 +13,10 @@ describe('AppController (e2e)', () => {
       'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
     process.env.DB_SCHEMA = 'analytics';
     process.env.DB_CATALOG_SCHEMA = 'dt_catalogo';
-    process.env.JWT_SECRET = 'test-secret-at-least-16';
-    process.env.JWT_EXPIRES_IN = '1h';
-    process.env.AUTH_DEMO_USERS = '[]';
+    process.env.SUPABASE_URL =
+      process.env.SUPABASE_URL ?? 'http://127.0.0.1:54321';
+    process.env.SUPABASE_SERVICE_ROLE_KEY =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ?? 'service-role-local-de-teste';
     process.env.CORS_ORIGIN = 'http://localhost:5173';
 
     const moduleFixture: TestingModule = await Test.createTestingModule({

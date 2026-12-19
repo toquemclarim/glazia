@@ -1,0 +1,124 @@
+/* ==========================================================================
+   Configurações da conta — perfil, mês da análise, senha e e-mail.
+   (Cabeçalho de cartão e aviso de sucesso vivem em components/patterns.css.)
+   ========================================================================== */
+
+.conta-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  max-width: 960px;
+}
+
+.conta-page .page-header {
+  margin-bottom: var(--sp-1);
+}
+
+.conta-profile {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
+}
+
+.conta-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft-c);
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: var(--fs-18);
+  font-weight: 600;
+}
+
+.conta-profile strong {
+  display: block;
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+
+.conta-profile p {
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+}
+
+.conta-profile .conta-meta {
+  margin-top: 2px;
+  font-size: var(--fs-12);
+  color: var(--text-faint);
+}
+
+.conta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+
+.conta-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+}
+
+.conta-card .conta-card-head {
+  padding-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.conta-card > .btn {
+  align-self: flex-start;
+}
+
+/* Senha com botão de mostrar/ocultar */
+.conta-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.conta-password-wrap input {
+  padding-right: 2.75rem;
+}
+
+.conta-password-toggle {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-xs);
+  color: var(--text-faint);
+  transition:
+    color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
+}
+
+.conta-password-toggle:hover {
+  color: var(--text-strong);
+  background: var(--state-hover);
+}
+
+.conta-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-12);
+  color: var(--text-faint);
+}
+
+@media (max-width: 860px) {
+  .conta-grid {
+    grid-template-columns: 1fr;
+  }
+}

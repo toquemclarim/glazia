@@ -50,7 +50,7 @@ export interface Usuario {
   ultimoLogin: string | null
   /** Plano da empresa (TRIAL | BASIC | STANDARD | PRO). */
   plano: PlanoAssinatura | string
-  /** TRUE = bloquear app até trocar a senha temporária. */
+  /** Convidado que ainda não definiu a senha pelo link do e-mail. */
   deveTrocarSenha?: boolean
   statusAssinatura?: StatusAssinatura | string
   empresaNome?: string | null
@@ -65,6 +65,43 @@ export interface Usuario {
   analiseInicio?: string | null
   /** Caixa na abertura de analiseInicio. Nulo = ainda não informado. */
   saldoCaixaInicial?: number | null
+  /** Diretor de empresa nova que ainda não passou pelo assistente /configurar. */
+  onboardingPendente?: boolean
+  /** O que este usuário acessa em cada módulo, já com o plano aplicado. */
+  permissoes?: MapaPermissoes
+  /** Só o Diretor vê e muda a grade de permissões em Equipe. */
+  podeConfigurarPermissoes?: boolean
+}
+
+export type ModuloPermissao =
+  | 'vendas'
+  | 'custos'
+  | 'clientes'
+  | 'custos_fixos'
+  | 'caixa'
+  | 'analise'
+  | 'equipe'
+  | 'exportar'
+
+export type NivelPermissao = 'nenhum' | 'ver' | 'editar'
+
+export type MapaPermissoes = Record<ModuloPermissao, NivelPermissao>
+
+/** Por cargo configurável. Ao salvar, pode ir só o que mudou. */
+export type MatrizPermissoes = Partial<
+  Record<CargoConvidavel, Partial<MapaPermissoes>>
+>
+
+export interface MatrizPermissoesResposta {
+  cargos: CargoConvidavel[]
+  modulos: Array<{
+    id: ModuloPermissao
+    nome: string
+    niveis: NivelPermissao[]
+  }>
+  matriz: Record<CargoConvidavel, MapaPermissoes>
+  padrao: Record<CargoConvidavel, MapaPermissoes>
+  planoPermiteExportar: boolean
 }
 
 export interface UsuarioEquipe {
@@ -74,21 +111,10 @@ export interface UsuarioEquipe {
   cargo: Cargo
   dataNascimento: string | null
   ativo: boolean
+  /** Convidado que ainda não abriu o e-mail e definiu a senha. */
+  convitePendente?: boolean
   criadoEm: string
   alteradoEm: string | null
-}
-
-export interface CriarUsuarioEquipePayload {
-  email: string
-  nomeCompleto: string
-  cargo: CargoConvidavel
-  senhaTemporaria: string
-  dataNascimento?: string
-}
-
-export interface CriarUsuarioEquipeResponse {
-  usuario: UsuarioEquipe
-  senhaTemporaria: string
 }
 
 export interface ResultadoMensal {
@@ -656,6 +682,8 @@ export interface CriarDespesaFixaPayload {
   semTermino: boolean
   dataFim?: string
   observacao?: string
+  /** Lança como pagas as parcelas desde o início dos registros até ontem. */
+  retroativoPago?: boolean
 }
 
 export interface AtualizarDespesaFixaPayload {
@@ -667,6 +695,7 @@ export interface AtualizarDespesaFixaPayload {
   semTermino?: boolean
   dataFim?: string | null
   observacao?: string | null
+  retroativoPago?: boolean
 }
 
 /** @deprecated Mantido só para telas legadas em migração */

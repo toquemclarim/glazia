@@ -2,28 +2,39 @@ import {
   ArrowRight,
   BarChart3,
   CalendarClock,
-  CheckCircle2,
-  Circle,
+  Check,
+  ChevronRight,
   Lock,
   PlusCircle,
   Receipt,
   ScanSearch,
-  Sparkles,
   UserPlus,
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ClienteFormModal } from '../components/ClienteFormModal'
+import { EmptyState } from '../components/ui/EmptyState'
+import { KpiCard } from '../components/ui/KpiCard'
+import { PageHeader } from '../components/ui/PageHeader'
+import { Skeleton } from '../components/ui/Skeleton'
+import { StatusBadge } from '../components/ui/StatusBadge'
 import { useApp } from '../context/AppContext'
+import { mesAnterior, variacaoPercentual } from '../lib/comparativo'
 import { useTour } from '../tour/TourContext'
 import {
   listarClientes,
   listarDespesasFixas,
   listarProximosVencimentos,
   listarVendasLancamento,
+  obterResultado,
 } from '../services/api'
-import type { Cargo, ProximoVencimento } from '../types'
+import type { Cargo, ProximoVencimento, ResultadoMensal } from '../types'
+import {
+  mesAtualComercial,
+  normalizarDiaInicio,
+  rotuloPeriodo,
+} from '../utils/periodo'
 
 const CARGO_LABEL: Record<Cargo, string> = {
   ADM: 'Operação · ADM',
@@ -60,6 +71,11 @@ const dataCurta = new Intl.DateTimeFormat('pt-BR', {
   minute: '2-digit',
 })
 
+const percentual = new Intl.NumberFormat('pt-BR', {
+  style: 'percent',
+  maximumFractionDigits: 1,
+})
+
 export function Home() {
   const {
     usuario,
@@ -75,6 +91,11 @@ export function Home() {
   const [vencimentos, setVencimentos] = useState<ProximoVencimento[]>([])
   const [totalVenc, setTotalVenc] = useState(0)
   const [loadingVenc, setLoadingVenc] = useState(false)
+  const [resumo, setResumo] = useState<{
+    atual: ResultadoMensal
+    anterior: ResultadoMensal | null
+  } | null>(null)
+  const [loadingResumo, setLoadingResumo] = useState(false)
   const [onboarding, setOnboarding] = useState<{
     clientes: boolean
     despesas: boolean
@@ -87,6 +108,9 @@ export function Home() {
       '1'
     )
   })
+
+  const diaInicio = normalizarDiaInicio(usuario?.diaInicioPeriodo)
+  const mesCorrente = mesAtualComercial(diaInicio)
 
   useEffect(() => {
     const id = setInterval(() => setAgora(new Date()), 30_000)
@@ -116,6 +140,32 @@ export function Home() {
   useEffect(() => {
     void carregarVencimentos()
   }, [carregarVencimentos])
+
+  // Indicadores do mês corrente com o anterior como base de comparação.
+  useEffect(() => {
+    if (!podeAnalisar) {
+      setResumo(null)
+      return
+    }
+    let active = true
+    setLoadingResumo(true)
+    Promise.all([
+      obterResultado(mesCorrente),
+      obterResultado(mesAnterior(mesCorrente)).catch(() => null),
+    ])
+      .then(([atual, anterior]) => {
+        if (active) setResumo({ atual, anterior })
+      })
+      .catch(() => {
+        if (active) setResumo(null)
+      })
+      .finally(() => {
+        if (active) setLoadingResumo(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [podeAnalisar, mesCorrente])
 
   useEffect(() => {
     if (!usuario?.empresaId) return
@@ -210,278 +260,353 @@ export function Home() {
     ? dataCurta.format(new Date(usuario.ultimoLogin))
     : null
 
+  const passos = onboarding
+    ? [
+        {
+          ok: onboarding.clientes,
+          title: 'Cadastrar um cliente',
+          body: 'Pode ser só o nome — matrícula sai automática.',
+          action: () => setModalCliente(true),
+          label: 'Novo cliente',
+          show: podeOperar,
+        },
+        {
+          ok: onboarding.despesas,
+          title: 'Conferir despesas fixas',
+          body: 'Se o Ops criou o seed, ajuste valores reais e marque Pago.',
+          action: () => abrir('/despesas', podeGestaoFinanceira),
+          label: 'Abrir despesas',
+          show: podeGestaoFinanceira,
+        },
+        {
+          ok: onboarding.vendas,
+          title: 'Lançar a primeira venda',
+          body: 'Escolha cliente, itens do catálogo e previsão de recebimento.',
+          action: () => abrir('/lancamentos', podeOperar),
+          label: 'Lançamentos',
+          show: podeOperar,
+        },
+        {
+          ok: false,
+          title: 'Marcar Recebido e ver DRE vs caixa',
+          body: 'Na Análise, o Recebido muda o caixa — o DRE usa a competência da venda.',
+          action: () => {
+            if (podeAnalisar) startFlow('primeiro-ciclo')
+            else abrir('/analise', podeAnalisar)
+          },
+          label: podeAnalisar ? 'Iniciar tour' : 'Análise',
+          show: podeAnalisar || podeGestaoFinanceira,
+        },
+      ].filter((s) => s.show)
+    : []
+
+  const mostrarOnboarding =
+    onboarding &&
+    !onboardingDismissed &&
+    (!onboarding.clientes || !onboarding.despesas || !onboarding.vendas)
+  const concluidos = passos.filter((p) => p.ok).length
+
+  const atual = resumo?.atual
+  const anterior = resumo?.anterior
+
   return (
     <div className="home">
-      <section className="home-hero glass fade-up" data-tour="home-hero">
-        <div className="home-hero-glow" aria-hidden="true" />
-        <div className="home-panes" aria-hidden="true">
-          <span className="home-pane pane-1" />
-          <span className="home-pane pane-2" />
-          <span className="home-pane pane-3" />
-        </div>
-
-        <div className="home-hero-content">
-          <span className="home-eyebrow">
-            <Sparkles size={14} />
-            {saudacaoPorHora(agora.getHours())} · {dataLonga.format(agora)}
-          </span>
-
-          <h2 className="home-greeting">
+      <PageHeader
+        dataTour="home-hero"
+        eyebrow={`${saudacaoPorHora(agora.getHours())} · ${dataLonga.format(agora)}`}
+        title={
+          <>
             Olá, <span className="home-name">{primeiroNome}</span>
-          </h2>
-          <p className="home-question">Como vamos trabalhar hoje?</p>
-
-          <div className="home-chips">
-            {usuario?.cargo && (
-              <span className="home-chip accent">
-                {CARGO_LABEL[usuario.cargo]}
-              </span>
-            )}
-            {usuario?.empresaId && (
-              <span className="home-chip">Empresa {usuario.empresaId}</span>
-            )}
-            {ultimoLogin && (
-              <span className="home-chip">Último acesso {ultimoLogin}</span>
-            )}
-          </div>
-        </div>
-
-        <div className="home-hero-art" aria-hidden="true">
-          <div className="home-chart">
-            <span className="home-bar bar-1" />
-            <span className="home-bar bar-2" />
-            <span className="home-bar bar-3" />
-            <span className="home-bar bar-4" />
-            <span className="home-bar bar-5" />
-            <span className="home-chart-line" />
-          </div>
-        </div>
-      </section>
-
-      {onboarding &&
-        !onboardingDismissed &&
-        (!onboarding.clientes ||
-          !onboarding.despesas ||
-          !onboarding.vendas) && (
-          <section className="home-onboard glass fade-up" data-tour="home-onboard">
-            <header className="home-onboard-head">
-              <div>
-                <p className="section-title" style={{ marginBottom: 0 }}>
-                  Primeiros passos
-                </p>
-                <h3>Coloque a empresa em operação</h3>
-                <p>
-                  Siga esta ordem para ver DRE e caixa funcionando de verdade.
-                </p>
-              </div>
+          </>
+        }
+        description={
+          <span className="home-meta">
+            {usuario?.cargo && <span>{CARGO_LABEL[usuario.cargo]}</span>}
+            {usuario?.empresaId && <span>Empresa {usuario.empresaId}</span>}
+            {ultimoLogin && <span>Último acesso {ultimoLogin}</span>}
+          </span>
+        }
+        actions={
+          <>
+            {podeOperar && (
               <button
                 type="button"
-                className="btn-icon"
-                aria-label="Dispensar checklist"
-                onClick={() => {
-                  if (usuario?.empresaId) {
-                    localStorage.setItem(
-                      `glazia-onboarding-dismissed-${usuario.empresaId}`,
-                      '1',
-                    )
-                  }
-                  setOnboardingDismissed(true)
-                }}
+                className="btn btn-ghost"
+                onClick={() => setModalCliente(true)}
               >
-                <X size={16} />
+                <UserPlus size={15} /> Novo cliente
               </button>
-            </header>
-            <ol className="home-onboard-steps">
-              {[
-                {
-                  ok: onboarding.clientes,
-                  title: 'Cadastrar um cliente',
-                  body: 'Pode ser só o nome — matrícula sai automática.',
-                  action: () => setModalCliente(true),
-                  label: 'Novo cliente',
-                  show: podeOperar,
-                },
-                {
-                  ok: onboarding.despesas,
-                  title: 'Conferir despesas fixas',
-                  body: 'Se o Ops criou o seed, ajuste valores reais e marque Pago.',
-                  action: () => abrir('/despesas', podeGestaoFinanceira),
-                  label: 'Abrir despesas',
-                  show: podeGestaoFinanceira,
-                },
-                {
-                  ok: onboarding.vendas,
-                  title: 'Lançar a primeira venda',
-                  body: 'Escolha cliente, itens do catálogo e previsão de recebimento.',
-                  action: () => abrir('/lancamentos', podeOperar),
-                  label: 'Lançamentos',
-                  show: podeOperar,
-                },
-                {
-                  ok: false,
-                  title: 'Marcar Recebido e ver DRE vs caixa',
-                  body: 'Na Análise, o Recebido muda o caixa — o DRE usa a competência da venda.',
-                  action: () => {
-                    if (podeAnalisar) startFlow('primeiro-ciclo')
-                    else abrir('/analise', podeAnalisar)
-                  },
-                  label: podeAnalisar ? 'Iniciar tour' : 'Análise',
-                  show: podeAnalisar || podeGestaoFinanceira,
-                },
-              ]
-                .filter((s) => s.show)
-                .map((step) => (
+            )}
+            {podeOperar && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => abrir('/lancamentos', true)}
+              >
+                <PlusCircle size={15} /> Lançar venda
+              </button>
+            )}
+          </>
+        }
+      />
+
+      {podeAnalisar && (
+        <section className="home-kpis fade-up" aria-label="Indicadores do mês">
+          <p className="section-title">
+            {rotuloPeriodo(mesCorrente, diaInicio)} · mês corrente
+          </p>
+          <div className="kpi-row cols-3">
+            {loadingResumo && !atual ? (
+              [0, 1, 2].map((i) => (
+                <div className="glass kpi" key={i}>
+                  <Skeleton width="45%" />
+                  <Skeleton variant="value" />
+                  <Skeleton width="60%" />
+                </div>
+              ))
+            ) : atual ? (
+              <>
+                <KpiCard
+                  label="Resultado operacional"
+                  value={formatCurrency(atual.lucroOperacional)}
+                  tone={atual.lucroOperacional >= 0 ? 'pos' : 'neg'}
+                  tonedValue
+                  delta={variacaoPercentual(
+                    atual.lucroOperacional,
+                    anterior?.lucroOperacional,
+                  )}
+                />
+                <KpiCard
+                  label="Faturamento"
+                  value={formatCurrency(atual.faturamento)}
+                  tone="accent"
+                  delta={variacaoPercentual(
+                    atual.faturamento,
+                    anterior?.faturamento,
+                  )}
+                />
+                <KpiCard
+                  label="Margem de contribuição"
+                  value={percentual.format(atual.margemPercentual ?? 0)}
+                  meta={formatCurrency(atual.margemContribuicao)}
+                />
+              </>
+            ) : null}
+          </div>
+        </section>
+      )}
+
+      <div className="home-grid">
+        <div className="home-main">
+          {mostrarOnboarding && (
+            <section
+              className="glass home-onboard fade-up"
+              data-tour="home-onboard"
+            >
+              <header className="panel-head">
+                <div>
+                  <h3>Coloque a empresa em operação</h3>
+                  <p>
+                    Siga esta ordem para ver DRE e caixa funcionando de verdade ·{' '}
+                    {concluidos} de {passos.length} concluídos
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn-icon sm quiet"
+                  aria-label="Dispensar checklist"
+                  onClick={() => {
+                    if (usuario?.empresaId) {
+                      localStorage.setItem(
+                        `glazia-onboarding-dismissed-${usuario.empresaId}`,
+                        '1',
+                      )
+                    }
+                    setOnboardingDismissed(true)
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              </header>
+              <div
+                className="home-progress"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={passos.length}
+                aria-valuenow={concluidos}
+              >
+                <span
+                  style={{
+                    transform: `scaleX(${passos.length ? concluidos / passos.length : 0})`,
+                  }}
+                />
+              </div>
+              <ol className="home-steps">
+                {passos.map((step, index) => (
                   <li key={step.title} className={step.ok ? 'done' : undefined}>
-                    <span className="home-onboard-icon">
-                      {step.ok ? (
-                        <CheckCircle2 size={18} />
-                      ) : (
-                        <Circle size={18} />
-                      )}
+                    <span className="home-step-index" aria-hidden="true">
+                      {step.ok ? <Check size={13} strokeWidth={2.5} /> : index + 1}
                     </span>
-                    <div>
+                    <div className="home-step-text">
                       <strong>{step.title}</strong>
                       <p>{step.body}</p>
                     </div>
                     {!step.ok && (
                       <button
                         type="button"
-                        className="btn btn-ghost"
+                        className="btn btn-ghost btn-sm"
                         onClick={step.action}
                       >
                         {step.label}
-                        <ArrowRight size={14} />
+                        <ArrowRight size={13} />
                       </button>
                     )}
                   </li>
                 ))}
-            </ol>
-          </section>
-        )}
-
-      {podeGestaoFinanceira && (
-        <section className="home-vencimentos glass fade-up">
-          <header className="home-venc-head">
-            <div>
-              <h3>
-                <CalendarClock size={18} /> Contas a pagar
-              </h3>
-              <p>
-                Vencidas em aberto e parcelas dos próximos 5 dias. Marque como
-                pago em Despesas fixas para sumir daqui.
-              </p>
-            </div>
-            {totalVenc > 0 && (
-              <strong className="home-venc-total">
-                {formatCurrency(totalVenc)}
-              </strong>
-            )}
-          </header>
-
-          {loadingVenc ? (
-            <p className="home-venc-empty">Carregando vencimentos…</p>
-          ) : vencimentos.length === 0 ? (
-            <p className="home-venc-empty">
-              Nenhuma conta vencida ou a vencer nos próximos 5 dias.
-            </p>
-          ) : (
-            <ul className="home-venc-list">
-              {vencimentos.map((item) => (
-                <li key={item.idTransacao}>
-                  <div>
-                    <strong>{item.descricao}</strong>
-                    <span>
-                      {item.vencida
-                        ? `Vencida em ${formatDia(item.dataVencimento)}`
-                        : `Vence em ${formatDia(item.dataVencimento)}`}
-                    </span>
-                  </div>
-                  <em>{formatCurrency(item.valor)}</em>
-                </li>
-              ))}
-            </ul>
+              </ol>
+            </section>
           )}
 
           {podeGestaoFinanceira && (
-            <button
-              type="button"
-              className="btn btn-ghost home-venc-cta"
-              onClick={() => abrir('/despesas', true)}
-            >
-              Gerenciar pagamentos
-              <ArrowRight size={16} />
-            </button>
+            <section className="glass home-vencimentos fade-up">
+              <header className="panel-head">
+                <div>
+                  <h3>
+                    <CalendarClock size={15} /> Contas a pagar
+                  </h3>
+                  <p>
+                    Vencidas em aberto e parcelas dos próximos 5 dias. Marque
+                    como pago em Despesas fixas para sumir daqui.
+                  </p>
+                </div>
+                {totalVenc > 0 && (
+                  <div className="home-venc-total">
+                    <span>Total</span>
+                    <strong>{formatCurrency(totalVenc)}</strong>
+                  </div>
+                )}
+              </header>
+
+              {loadingVenc ? (
+                <div className="home-venc-loading" aria-label="Carregando vencimentos…">
+                  <Skeleton variant="row" count={3} />
+                </div>
+              ) : vencimentos.length === 0 ? (
+                <EmptyState
+                  compact
+                  title="Nada a pagar nos próximos 5 dias"
+                  description="Nenhuma conta vencida ou a vencer nos próximos 5 dias."
+                />
+              ) : (
+                <div className="table-wrap">
+                  <table className="data compact">
+                    <thead>
+                      <tr>
+                        <th>Descrição</th>
+                        <th className="date">Vencimento</th>
+                        <th>Status</th>
+                        <th className="num">Valor</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {vencimentos.map((item) => (
+                        <tr key={item.idTransacao}>
+                          <td className="strong">{item.descricao}</td>
+                          <td className="date">{formatDia(item.dataVencimento)}</td>
+                          <td>
+                            <StatusBadge tone={item.vencida ? 'neg' : 'warn'}>
+                              {item.vencida ? 'Vencida' : 'A vencer'}
+                            </StatusBadge>
+                          </td>
+                          <td className="num">{formatCurrency(item.valor)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <footer className="home-panel-foot">
+                <button
+                  type="button"
+                  className="btn btn-link"
+                  onClick={() => abrir('/despesas', true)}
+                >
+                  Gerenciar pagamentos
+                  <ArrowRight size={14} />
+                </button>
+              </footer>
+            </section>
           )}
-        </section>
-      )}
+        </div>
 
-      <p className="section-title fade-up fade-up-delay-1">Atalhos rápidos</p>
-
-      <div className="home-shortcuts">
-        {podeOperar && (
-          <button
-            type="button"
-            className="home-card glass fade-up"
-            style={{ animationDelay: '0.08s' }}
-            onClick={() => setModalCliente(true)}
-          >
-            <span className="home-card-shine" aria-hidden="true" />
-            <span className="home-card-icon">
-              <UserPlus size={22} />
-            </span>
-            <span className="home-card-text">
-              <strong>Novo cliente</strong>
-              <span>
-                Cadastre PF ou PJ com matrícula automática de 8 dígitos.
-              </span>
-            </span>
-            <span className="home-card-cta">
-              <ArrowRight size={18} />
-            </span>
-          </button>
-        )}
-
-        {atalhos.map(
-          ({ path, titulo, descricao, icon: Icon, liberado, novidade }, i) => (
-          <button
-            key={path}
-            type="button"
-            className={`home-card glass fade-up${liberado ? '' : ' locked'}`}
-            style={{ animationDelay: `${0.12 + i * 0.08}s` }}
-            onClick={() => abrir(path, liberado)}
-            disabled={!liberado}
-            aria-disabled={!liberado}
-          >
-            <span className="home-card-shine" aria-hidden="true" />
-            <span className="home-card-icon">
-              <Icon size={22} />
-            </span>
-            <span className="home-card-text">
-              <strong>
-                {titulo}
-                {novidade && <span className="nav-new">Novidade</span>}
-              </strong>
-              <span>
-                {liberado
-                  ? descricao
-                  : path === '/analise' || path === '/analise-vendas'
-                    ? 'Disponível para Diretor e Sócio.'
-                    : path === '/despesas'
-                      ? 'Disponível para Diretor.'
-                      : 'Disponível para ADM e Diretor.'}
-              </span>
-            </span>
-            <span className="home-card-cta">
-              {liberado ? <ArrowRight size={18} /> : <Lock size={16} />}
-            </span>
-          </button>
-        ))}
+        <aside className="home-side">
+          <section className="glass home-modules fade-up fade-up-delay-1">
+            <header className="panel-head">
+              <h3>Atalhos rápidos</h3>
+            </header>
+            <ul className="home-module-list">
+              {podeOperar && (
+                <li>
+                  <button
+                    type="button"
+                    className="home-module"
+                    onClick={() => setModalCliente(true)}
+                  >
+                    <span className="home-module-icon">
+                      <UserPlus size={16} />
+                    </span>
+                    <span className="home-module-text">
+                      <strong>Novo cliente</strong>
+                      <span>
+                        Cadastre PF ou PJ com matrícula automática de 8 dígitos.
+                      </span>
+                    </span>
+                    <ChevronRight size={16} className="home-module-go" />
+                  </button>
+                </li>
+              )}
+              {atalhos.map(
+                ({ path, titulo, descricao, icon: Icon, liberado, novidade }) => (
+                  <li key={path}>
+                    <button
+                      type="button"
+                      className={`home-module${liberado ? '' : ' locked'}`}
+                      onClick={() => abrir(path, liberado)}
+                      disabled={!liberado}
+                      aria-disabled={!liberado}
+                    >
+                      <span className="home-module-icon">
+                        <Icon size={16} />
+                      </span>
+                      <span className="home-module-text">
+                        <strong>
+                          {titulo}
+                          {novidade && <span className="tag">Novo</span>}
+                        </strong>
+                        <span>
+                          {liberado
+                            ? descricao
+                            : path === '/analise' || path === '/analise-vendas'
+                              ? 'Disponível para Diretor e Sócio.'
+                              : path === '/despesas'
+                                ? 'Disponível para Diretor.'
+                                : 'Disponível para ADM e Diretor.'}
+                        </span>
+                      </span>
+                      {liberado ? (
+                        <ChevronRight size={16} className="home-module-go" />
+                      ) : (
+                        <Lock size={14} className="home-module-go" />
+                      )}
+                    </button>
+                  </li>
+                ),
+              )}
+            </ul>
+          </section>
+        </aside>
       </div>
-
-      <p className="home-footnote fade-up fade-up-delay-3">
-        Tudo o que você lança aqui vira análise em tempo real — leve, clara e
-        pronta para a próxima reunião.
-      </p>
 
       <ClienteFormModal
         open={modalCliente}

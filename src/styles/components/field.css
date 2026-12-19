@@ -1,0 +1,332 @@
+/* ==========================================================================
+   Campos — input, select, textarea, checkbox, segmented control.
+   ========================================================================== */
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+
+.form-grid .full {
+  grid-column: 1 / -1;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field:has(.search-select.open) {
+  position: relative;
+  z-index: 6;
+}
+
+.field > label,
+.field-label {
+  font-size: var(--fs-12);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--text-muted-c);
+}
+
+/* Controle de texto: input, select e textarea compartilham tudo. */
+.input,
+.field :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'])),
+.field :where(select, textarea),
+.month-select :where(select) {
+  width: 100%;
+  height: var(--ctl-h-md);
+  padding: 0 var(--sp-3);
+  background: var(--field-bg);
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-14);
+  color: var(--text-strong);
+  outline: none;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
+}
+
+.field textarea {
+  height: auto;
+  min-height: 76px;
+  padding: var(--sp-2) var(--sp-3);
+  line-height: var(--lh-base);
+  resize: vertical;
+}
+
+.input::placeholder,
+.field input::placeholder,
+.field textarea::placeholder {
+  color: var(--text-faint);
+}
+
+.input:hover,
+.field input:hover:not(:disabled):not([readonly]),
+.field select:hover:not(:disabled),
+.field textarea:hover:not(:disabled):not([readonly]),
+.month-select select:hover {
+  border-color: var(--line-strong);
+}
+
+.input:focus,
+.field input:focus,
+.field select:focus,
+.field textarea:focus,
+.month-select select:focus {
+  border-color: var(--accent-c);
+  box-shadow: 0 0 0 3px var(--accent-soft-c);
+}
+
+.field input:disabled,
+.field select:disabled,
+.field textarea:disabled,
+.field input[readonly],
+.field textarea[readonly] {
+  background: var(--surface-sunken);
+  color: var(--text-muted-c);
+  cursor: not-allowed;
+}
+
+.field input[readonly],
+.field textarea[readonly] {
+  cursor: default;
+}
+
+.field input[aria-invalid='true'],
+.field select[aria-invalid='true'],
+.field textarea[aria-invalid='true'],
+.field.invalid input,
+.field.invalid select {
+  border-color: var(--neg);
+}
+
+.field input[aria-invalid='true']:focus,
+.field.invalid input:focus {
+  box-shadow: 0 0 0 3px var(--neg-soft);
+}
+
+/* Seta própria do select, desenhada com gradientes (respeita o tema). */
+.field select,
+.month-select select,
+.perm-celula select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: var(--sp-8);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-muted-c) 50%),
+    linear-gradient(135deg, var(--text-muted-c) 50%, transparent 50%);
+  background-position:
+    calc(100% - 17px) 52%,
+    calc(100% - 12px) 52%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.field input[type='date'],
+.field input[type='month'] {
+  font-variant-numeric: tabular-nums;
+}
+
+.field input[type='date']::-webkit-calendar-picker-indicator,
+.field input[type='month']::-webkit-calendar-picker-indicator {
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+[data-theme='dark'] .field input[type='date']::-webkit-calendar-picker-indicator,
+[data-theme='dark'] .field input[type='month']::-webkit-calendar-picker-indicator {
+  filter: invert(0.85);
+}
+
+.field-hint {
+  font-size: var(--fs-12);
+  color: var(--text-faint);
+  line-height: var(--lh-snug);
+}
+
+.field-error {
+  font-size: var(--fs-12);
+  color: var(--neg);
+  line-height: var(--lh-snug);
+}
+
+/* Prefixo/sufixo dentro do campo: "R$", "%", "dias". */
+.field-affix {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.field-affix > .affix {
+  position: absolute;
+  left: var(--sp-3);
+  font-size: var(--fs-13);
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.field-affix > .affix.end {
+  left: auto;
+  right: var(--sp-3);
+}
+
+.field-affix > input {
+  padding-left: 2.25rem;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--action-bg);
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+/* Segmented control (Entrada/Saída e afins) */
+.tipo-toggle,
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2px;
+  padding: 3px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-sm);
+  /* Muitas opções numa tela estreita: rola em vez de alargar a página. */
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tipo-btn,
+.segmented > button {
+  height: calc(var(--ctl-h-md) - 8px);
+  padding: 0 var(--sp-3);
+  white-space: nowrap;
+  border-radius: var(--r-xs);
+  border: 1px solid transparent;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text-muted-c);
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
+}
+
+.tipo-btn:hover,
+.segmented > button:hover {
+  color: var(--text-strong);
+}
+
+.segmented > button[aria-pressed='true'],
+.segmented > button.active {
+  background: var(--surface-raised);
+  border-color: var(--line-default);
+  color: var(--text-strong);
+  box-shadow: var(--elev-1);
+}
+
+.tipo-btn.active-in {
+  background: var(--surface-raised);
+  border-color: var(--pos-line);
+  color: var(--pos);
+  box-shadow: var(--elev-1);
+}
+
+.tipo-btn.active-out {
+  background: var(--surface-raised);
+  border-color: var(--neg-line);
+  color: var(--neg);
+  box-shadow: var(--elev-1);
+}
+
+/* Opções em cartão (rádio): corte do mês e afins. */
+.corte-mes {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.corte-mes-hint {
+  margin-top: calc(var(--sp-1) * -1);
+}
+
+.corte-mes-opcao {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--sp-3);
+  align-items: start;
+  padding: var(--sp-3);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-sm);
+  background: var(--field-bg);
+  color: var(--text-default);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
+}
+
+.corte-mes-opcao:hover {
+  border-color: var(--line-strong);
+}
+
+.corte-mes-opcao.ativa {
+  border-color: var(--accent);
+  background: var(--state-selected);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.corte-mes-opcao input[type='radio'] {
+  margin-top: 2px;
+}
+
+.corte-mes-opcao strong {
+  display: block;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.corte-mes-opcao span span {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-snug);
+  color: var(--text-muted-c);
+}
+
+.corte-mes .corte-mes-dia {
+  width: 6.5rem;
+  margin-top: var(--sp-2);
+  height: var(--ctl-h-sm);
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-sm);
+  background: var(--surface-base);
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.form-actions {
+  display: flex;
+  gap: var(--sp-2);
+  justify-content: flex-end;
+  align-items: center;
+  margin-top: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+}

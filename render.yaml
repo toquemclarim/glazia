@@ -22,12 +22,16 @@ services:
         value: production
       - key: DATABASE_URL
         sync: false
-      - key: JWT_SECRET
+      # Supabase Auth: a API valida o token pelo JWKS e usa a service_role
+      # para convidar e bloquear usuários. A chave fica só no painel do Render.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: AUTH_REDIRECT_URL
         sync: false
       - key: CORS_ORIGIN
         sync: false
-      - key: AUTH_DEMO_USERS
-        value: '[]'
       - key: DB_SCHEMA
         value: analytics
       - key: DB_CATALOG_SCHEMA
@@ -36,7 +40,5 @@ services:
         value: '5'
       - key: DATABASE_SSL_REJECT_UNAUTHORIZED
         value: 'false'
-      - key: JWT_EXPIRES_IN
-        value: 8h
       - key: CORS_ALLOW_VERCEL_PREVIEWS
         value: 'true'

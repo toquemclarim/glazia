@@ -25,7 +25,8 @@ voltam: usuários, clientes, vendas e custos.
 ## 2. Configurar `server/.env`
 
 Copie `server/.env.example` para `server/.env` e preencha `DATABASE_URL` com a
-URI do passo 1. Esse arquivo é ignorado pelo Git.
+URI do passo 1, `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` (Project Settings →
+API). Esse arquivo é ignorado pelo Git.
 
 ## 3. Recriar o schema e o catálogo
 
@@ -33,13 +34,15 @@ URI do passo 1. Esse arquivo é ignorado pelo Git.
 node scripts/recriar-banco.mjs
 ```
 
-O script aplica as migrations e confere o resultado: 20 tabelas e views em
+O script aplica as migrations e confere o resultado: 21 tabelas e views em
 `analytics`, 16 em `dt_catalogo`, 5461 produtos, 5868 insumos, 13 contas
 padrão e nenhuma tabela sem RLS. Ele não roda se `analytics` já existir.
 
 ## 4. Criar o usuário de Ops (PLATFORM)
 
-Em produção a API não cria usuários sozinha.
+Em produção a API não cria usuários sozinha. O script cria o acesso no
+Supabase Auth com a senha de `OPS_SENHA` e grava o usuário no banco. Se o
+PLATFORM já existir no banco sem acesso no Supabase Auth, ele só vincula.
 
 ```powershell
 $env:OPS_SENHA = 'uma-senha-forte'
@@ -55,8 +58,8 @@ Remove-Item Env:OPS_SENHA
 ## 6. Recadastrar o cliente
 
 1. Entre em `/ops` com o usuário do passo 4.
-2. Crie a empresa com o diretor e uma senha temporária. No primeiro login o
-   sistema pede que ele troque a senha.
+2. Crie a empresa com o nome e o e-mail do diretor. Ele recebe um convite por
+   e-mail e define a própria senha pelo link.
 3. Se a empresa fecha o mês em outro dia, o diretor ajusta em **Conta →
    início do período**. A BOBO fecha no dia 11.
 

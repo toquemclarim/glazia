@@ -10,6 +10,7 @@ describe('AuthGuard', () => {
 
   const authService = {
     resolveAuthFromToken: jest.fn(),
+    assertEmpresaOperacional: jest.fn(),
   } as unknown as AuthService;
 
   const guard = new AuthGuard(reflector, authService);

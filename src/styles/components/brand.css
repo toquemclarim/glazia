@@ -1,0 +1,248 @@
+/* ==========================================================================
+   Marca — logotipo raster (BrandLogo), símbolo vetorial animável
+   (GlaziaMark) e spinner (GlaziaSpinner).
+   ========================================================================== */
+
+/* —— Logotipo oficial (PNG) ——————————————————————————————————————————— */
+.brand-logo {
+  display: block;
+  object-fit: contain;
+  flex-shrink: 0;
+  background: transparent;
+  mix-blend-mode: normal;
+  filter: none;
+  box-shadow: none;
+}
+
+.brand-logo-full.brand-logo-nav {
+  height: 32px;
+  width: auto;
+  max-width: 140px;
+}
+
+.brand-logo-full.brand-logo-hero {
+  height: clamp(48px, 10vw, 72px);
+  width: auto;
+  max-width: min(340px, 88vw);
+}
+
+.brand-logo-full.brand-logo-auth {
+  height: clamp(56px, 12vw, 84px);
+  width: auto;
+  max-width: min(260px, 80vw);
+}
+
+.brand-logo-full.brand-logo-sidebar {
+  height: 32px;
+  width: auto;
+  max-width: 140px;
+}
+
+.brand-logo-full.brand-logo-ops {
+  height: 30px;
+  width: auto;
+  max-width: 128px;
+}
+
+.brand-logo-mark.brand-logo-mark,
+.brand-logo-mark.brand-logo-nav {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+/* —— Símbolo vetorial ——————————————————————————————————————————————— */
+.gm {
+  display: block;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.gm-art {
+  isolation: isolate;
+}
+
+.gm-stop-back-1 {
+  stop-color: var(--mark-back-1);
+}
+.gm-stop-back-2 {
+  stop-color: var(--mark-back-2);
+}
+.gm-stop-front-1 {
+  stop-color: var(--mark-front-1);
+}
+.gm-stop-front-2 {
+  stop-color: var(--mark-front-2);
+}
+.gm-stop-glow-1 {
+  stop-color: var(--mark-glow);
+  stop-opacity: 0.36;
+}
+.gm-stop-glow-2 {
+  stop-color: var(--mark-glow);
+  stop-opacity: 0.14;
+}
+.gm-stop-g-1 {
+  stop-color: var(--mark-g-1);
+}
+.gm-stop-g-2 {
+  stop-color: var(--mark-g-2);
+}
+.gm-stop-sheen-0 {
+  stop-color: var(--mark-sheen);
+  stop-opacity: 0;
+}
+.gm-stop-sheen-1 {
+  stop-color: var(--mark-sheen);
+  stop-opacity: 0.55;
+}
+
+/* Vidro sobre vidro escurece; vidro sobre o G deixa a letra aparecer tingida. */
+.gm-pane-tint {
+  mix-blend-mode: multiply;
+}
+
+.gm-edge {
+  fill: none;
+  stroke: var(--mark-edge);
+  stroke-width: 3;
+  opacity: 0.7;
+}
+
+.gm-pane,
+.gm-g-bar {
+  transform-box: fill-box;
+}
+
+.gm-pane {
+  transform-origin: 50% 100%;
+}
+
+.gm-g-bar {
+  transform-origin: 100% 50%;
+}
+
+.gm-trace {
+  stroke: var(--mark-light);
+  stroke-dasharray: 14 186;
+  stroke-dashoffset: 14;
+  opacity: 0;
+}
+
+.gm-sheen {
+  opacity: 0;
+}
+
+.gm-write {
+  stroke-dasharray: 100 100;
+  stroke-dashoffset: 0;
+}
+
+/* Montagem: painéis sobem, o G é escrito, a barra fecha a letra. */
+.gm[data-motion='assemble'] .gm-pane-back {
+  animation: gm-rise 520ms var(--ease-glass) both;
+}
+
+.gm[data-motion='assemble'] .gm-pane-front {
+  animation: gm-rise 520ms var(--ease-glass) 90ms both;
+}
+
+.gm[data-motion='assemble'] .gm-write {
+  stroke-dashoffset: 100;
+  animation: gm-write 640ms var(--ease-in-out) 160ms forwards;
+}
+
+.gm[data-motion='assemble'] .gm-g-bar {
+  animation: gm-bar-close 360ms var(--ease-glass) 720ms both;
+}
+
+.gm[data-motion='assemble'] .gm-sheen {
+  animation: gm-sheen 900ms var(--ease-in-out) 860ms both;
+}
+
+.gm[data-motion='assemble'][data-loop] .gm-trace {
+  animation: gm-trace var(--dur-loop) var(--ease-in-out) 1500ms infinite;
+}
+
+.gm[data-motion='assemble'][data-loop] .gm-pane-front {
+  animation:
+    gm-rise 520ms var(--ease-glass) 90ms both,
+    gm-breathe 2.8s ease-in-out 1500ms infinite;
+}
+
+/* Processamento: luz percorre o G; o vidro da frente respira. */
+.gm[data-motion='process'] .gm-trace {
+  animation: gm-trace var(--dur-loop) var(--ease-in-out) infinite;
+}
+
+.gm[data-motion='process'] .gm-pane-front {
+  animation: gm-breathe 2.8s ease-in-out infinite;
+}
+
+/* Confirmação: a barra se estende e assenta; um reflexo cruza o vidro. */
+.gm[data-motion='confirm'] .gm-g-bar {
+  animation: gm-bar-settle 600ms var(--ease-glass) both;
+}
+
+.gm[data-motion='confirm'] .gm-sheen {
+  animation: gm-sheen 700ms var(--ease-in-out) 220ms both;
+}
+
+/* Repouso (estados vazios): só contorno. */
+.gm[data-motion='idle'] {
+  color: var(--text-faint);
+}
+
+.gm-outline path:not(.gm-glint),
+.gm-outline rect {
+  stroke: currentColor;
+  stroke-width: 9;
+  stroke-linejoin: round;
+}
+
+.gm-outline .gm-pane-front {
+  opacity: 0.7;
+}
+
+.gm-glint {
+  fill: none;
+  stroke: var(--accent-c);
+  stroke-width: 12;
+  stroke-linecap: round;
+  stroke-dasharray: 12 188;
+  stroke-dashoffset: 12;
+  opacity: 0;
+  animation: gm-glint 1.6s var(--ease-in-out) 300ms both;
+}
+
+/* —— Spinner ———————————————————————————————————————————————————————— */
+.gs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: inherit;
+  vertical-align: middle;
+}
+
+.gs svg {
+  overflow: visible;
+}
+
+.gs-track,
+.gs-runner {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.gs-track {
+  opacity: 0.2;
+}
+
+.gs-runner {
+  stroke-dasharray: 24 176;
+  stroke-dashoffset: 24;
+  animation: gs-run var(--dur-loop) var(--ease-in-out) infinite;
+}

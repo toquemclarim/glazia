@@ -1,0 +1,411 @@
+/* ==========================================================================
+   Assistente de primeiro acesso do Diretor (/configurar).
+   Reaproveita .welcome-page/.welcome-shell de boas-vindas.css.
+   ========================================================================== */
+
+.onb-page {
+  place-items: start center;
+  padding-top: clamp(var(--sp-5), 5vh, 3.5rem);
+}
+
+.onb-shell {
+  width: min(600px, 100%);
+}
+
+.onb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--sp-6);
+}
+
+.onb-sair {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: var(--ctl-h-sm);
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  color: var(--welcome-muted);
+  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+
+.onb-sair:hover {
+  color: var(--welcome-ink);
+  background: var(--state-hover);
+}
+
+/* —— Progresso (stepper) ——————————————————————————————————————————— */
+.onb-progresso {
+  display: grid;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-6);
+}
+
+.onb-progresso-texto {
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.onb-progresso-trilha {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--sp-1);
+}
+
+.onb-progresso-trilha span {
+  position: relative;
+  height: 3px;
+  border-radius: var(--r-full);
+  background: var(--line-default);
+  overflow: hidden;
+}
+
+.onb-progresso-trilha span::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--welcome-accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--dur-3) var(--ease-glass);
+}
+
+.onb-progresso-trilha span.feito::after {
+  transform: scaleX(1);
+}
+
+/* —— Passo ——————————————————————————————————————————————————————————— */
+.onb-passo {
+  animation: ui-enter var(--dur-3) var(--ease-glass) backwards;
+}
+
+.onb-passo h1 {
+  font-size: clamp(1.5rem, 4.4vw, 2rem);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.onb-roteiro {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+  margin-top: var(--sp-6);
+}
+
+.onb-roteiro li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-md);
+  background: var(--surface-base);
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.welcome-micro.onb-micro-esq {
+  text-align: left;
+}
+
+.onb-campo {
+  margin-top: var(--sp-6);
+}
+
+.onb-exemplo {
+  margin-top: var(--sp-3);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--welcome-accent);
+}
+
+.onb-opcoes {
+  display: grid;
+  gap: var(--sp-2);
+  margin-top: var(--sp-6);
+}
+
+/* Valor em destaque (capital inicial) */
+.onb-valor label {
+  display: block;
+  margin-bottom: var(--sp-2);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  color: var(--welcome-muted);
+}
+
+.onb-valor-input {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-md);
+  background: var(--field-bg);
+  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+
+.onb-valor-input:focus-within {
+  border-color: var(--accent-c);
+  box-shadow: 0 0 0 3px var(--accent-soft-c);
+}
+
+.onb-valor-input span {
+  font-size: var(--fs-20);
+  font-weight: 600;
+  color: var(--text-faint);
+}
+
+.onb-valor-input input {
+  flex: 1;
+  min-width: 0;
+  height: 64px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: var(--fs-32);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--welcome-ink);
+}
+
+.onb-ajuda {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-13);
+  color: var(--welcome-muted);
+}
+
+/* Contador (número de pessoas) */
+.onb-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-4);
+  margin-top: var(--sp-6);
+  padding: var(--sp-1);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-md);
+  background: var(--surface-base);
+}
+
+.onb-stepper button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-h-lg);
+  height: var(--ctl-h-lg);
+  border-radius: var(--r-sm);
+  background: var(--accent-soft-c);
+  color: var(--welcome-accent);
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.onb-stepper button:hover:not(:disabled) {
+  background: var(--state-selected);
+}
+
+.onb-stepper button:disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: not-allowed;
+}
+
+.onb-stepper output {
+  min-width: 2.5ch;
+  text-align: center;
+  font-size: var(--fs-24);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Avisos */
+.onb-aviso {
+  display: grid;
+  gap: var(--sp-1);
+  margin-top: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--accent-line);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--r-sm);
+  background: var(--accent-soft-c);
+  font-size: var(--fs-13);
+  line-height: var(--lh-base);
+}
+
+.onb-aviso span {
+  color: var(--welcome-muted);
+}
+
+.onb-aviso.onb-aviso-forte {
+  border-color: var(--warn-line);
+  border-left-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.onb-aviso a {
+  font-weight: 600;
+  color: var(--welcome-accent);
+}
+
+/* —— Convites ————————————————————————————————————————————————————————— */
+.onb-convites {
+  display: grid;
+  gap: var(--sp-3);
+  margin-top: var(--sp-5);
+}
+
+.onb-convites-titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--welcome-muted);
+}
+
+.onb-convite {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--sp-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-md);
+  background: var(--surface-base);
+}
+
+.onb-convite legend {
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted-c);
+}
+
+.onb-convite input,
+.onb-convite select {
+  width: 100%;
+  min-width: 0;
+  height: var(--ctl-h-md);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-sm);
+  background: var(--field-bg);
+  font-size: var(--fs-14);
+  color: var(--text-strong);
+}
+
+.onb-convite input:focus,
+.onb-convite select:focus {
+  outline: none;
+  border-color: var(--accent-c);
+  box-shadow: 0 0 0 3px var(--accent-soft-c);
+}
+
+.onb-convite.onb-convite-enviado {
+  border-color: var(--pos-line);
+}
+
+.onb-convite.onb-convite-erro {
+  border-color: var(--neg-line);
+}
+
+.onb-convite-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--pos);
+}
+
+span.onb-convite-erro {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--neg);
+}
+
+/* —— Resumo final ————————————————————————————————————————————————————— */
+.onb-resumo {
+  display: grid;
+  margin: var(--sp-6) 0 var(--sp-2);
+  border-top: 1px solid var(--line-subtle);
+}
+
+.onb-resumo div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.onb-resumo dt {
+  font-size: var(--fs-13);
+  color: var(--welcome-muted);
+}
+
+.onb-resumo dd {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.onb-erro {
+  margin-top: var(--sp-4);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--neg);
+}
+
+.onb-acoes {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--sp-2);
+  margin-top: var(--sp-8);
+  padding-top: var(--sp-5);
+  border-top: 1px solid var(--line-subtle);
+}
+
+.onb-voltar {
+  height: var(--ctl-h-lg);
+}
+
+.onb-acoes .welcome-cta {
+  margin-left: auto;
+}
+
+@media (min-width: 720px) {
+  /* Secundário à esquerda, principal à direita. */
+  .onb-acoes {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .onb-convite {
+    grid-template-columns: 1fr 1.2fr;
+  }
+
+  .onb-convite select,
+  .onb-convite > span {
+    grid-column: 1 / -1;
+  }
+}
+
+.onb-valor-input input::placeholder {
+  color: var(--text-faint);
+}
+
+@media (max-width: 480px) {
+  .onb-roteiro {
+    grid-template-columns: 1fr;
+  }
+}

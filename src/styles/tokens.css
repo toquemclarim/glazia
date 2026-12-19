@@ -1,0 +1,327 @@
+/* ==========================================================================
+   Tokens — fonte única de cor, tipo, espaço, raio, elevação e movimento.
+   Nenhum valor visual fixo fora deste arquivo.
+
+   Superfícies (do fundo para a frente):
+     canvas  → fundo da aplicação
+     surface → painéis de dados (opacos: tabelas, formulários, KPIs, gráficos)
+     raised  → popovers, dropdowns, menus
+     overlay → vidro de verdade: sidebar, topbar, modais, tooltips, tour
+   ========================================================================== */
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Bronze — a paleta oficial em escala */
+  --bronze-100: #f3e6d3;
+  --bronze-200: #e6cda9;
+  --bronze-300: #d9b88a;
+  --bronze-400: #c9a06a;
+  --bronze-500: #b08a58;
+  --bronze-600: #a07850;
+  --bronze-700: #8f6a42;
+  --bronze-800: #6b5236;
+  --bronze-900: #3a2c1f;
+  --taupe-500: #8a7355;
+  --taupe-400: #a88b68;
+
+  /* Superfícies */
+  --surface-canvas: #070605;
+  --surface-base: #100e0c;
+  --surface-raised: #181512;
+  --surface-sunken: #0b0a08;
+  --surface-inverse: #f4f1ec;
+  --canvas-glow: radial-gradient(
+    ellipse 70% 45% at 12% -8%,
+    rgba(201, 160, 106, 0.11),
+    transparent 60%
+  );
+
+  --overlay-bg: rgba(19, 17, 14, 0.74);
+  --overlay-bg-strong: rgba(19, 17, 14, 0.9);
+  --overlay-blur: blur(20px) saturate(1.25);
+  --overlay-edge: inset 0 1px 0 rgba(255, 244, 228, 0.06);
+  --scrim: rgba(3, 2, 1, 0.62);
+
+  /* Texto */
+  --text-strong: #ffffff;
+  --text-default: #ece6dd;
+  --text-muted-c: #b8b0a6;
+  --text-faint: #8a8279;
+  --text-on-action: #1a140c;
+  --text-on-inverse: #14110e;
+
+  /* Linhas */
+  --line-subtle: rgba(255, 240, 220, 0.06);
+  --line-default: rgba(255, 240, 220, 0.1);
+  --line-strong: rgba(255, 240, 220, 0.18);
+
+  /* Estados */
+  --state-hover: rgba(201, 160, 106, 0.07);
+  --state-active: rgba(201, 160, 106, 0.13);
+  --state-selected: rgba(201, 160, 106, 0.1);
+  --state-disabled-opacity: 0.45;
+
+  /* Ação primária */
+  --action-bg: #c9a06a;
+  --action-bg-hover: #d6b07e;
+  --action-bg-active: #b8905c;
+  --action-fg: #1a140c;
+
+  --accent-c: #c9a06a;
+  --accent-strong: #d9b88a;
+  --accent-soft-c: rgba(201, 160, 106, 0.14);
+  --accent-line: rgba(201, 160, 106, 0.42);
+
+  /* Semântica financeira */
+  --pos: #34ad79;
+  --pos-soft: rgba(52, 173, 121, 0.13);
+  --pos-line: rgba(52, 173, 121, 0.38);
+  --neg: #d66b58;
+  --neg-soft: rgba(214, 107, 88, 0.13);
+  --neg-line: rgba(214, 107, 88, 0.4);
+  --warn: #d9a441;
+  --warn-soft: rgba(217, 164, 65, 0.13);
+  --warn-line: rgba(217, 164, 65, 0.4);
+  --info: #8fa9c4;
+  --info-soft: rgba(143, 169, 196, 0.13);
+  --info-line: rgba(143, 169, 196, 0.38);
+  --neutral-soft: rgba(255, 240, 220, 0.07);
+
+  /* Séries de gráfico — validadas (dataviz/validate_palette) sobre surface:
+     receita × custo passam em faixa de L, CVD, visão normal e contraste. */
+  --chart-1: #b38a55;
+  --chart-2: #76644f;
+  --chart-3: #34ad79;
+  --chart-4: #d66b58;
+  --chart-5: #8fa9c4;
+  --chart-grid: rgba(255, 240, 220, 0.07);
+  --chart-axis: #8a8279;
+
+  /* Campos */
+  --field-bg: #0c0b09;
+  --field-bg-hover: #12100e;
+  --field-line: rgba(255, 240, 220, 0.13);
+
+  /* Elevação */
+  --elev-0: none;
+  --elev-1: 0 1px 0 rgba(0, 0, 0, 0.35);
+  --elev-2: 0 10px 28px -12px rgba(0, 0, 0, 0.7);
+  --elev-3: 0 28px 70px -20px rgba(0, 0, 0, 0.78);
+
+  /* Marca G — cores medidas no PNG oficial */
+  --mark-back-1: #d0a885;
+  --mark-back-2: #e6caae;
+  --mark-front-1: #d8b494;
+  --mark-front-2: #ecd5bd;
+  --mark-glow: #e8b98a;
+  --mark-edge: #ecdccb;
+  --mark-sheen: #fff8ee;
+  --mark-g-1: #6e5846;
+  --mark-g-2: #5a4838;
+  --mark-light: #f6dfbf;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  --surface-canvas: #f4f1ec;
+  --surface-base: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-sunken: #f8f6f2;
+  --surface-inverse: #14110e;
+  --canvas-glow: radial-gradient(
+    ellipse 70% 45% at 12% -8%,
+    rgba(201, 160, 106, 0.12),
+    transparent 60%
+  );
+
+  --overlay-bg: rgba(255, 253, 250, 0.78);
+  --overlay-bg-strong: rgba(255, 253, 250, 0.94);
+  --overlay-blur: blur(20px) saturate(1.4);
+  --overlay-edge: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --scrim: rgba(28, 22, 16, 0.38);
+
+  --text-strong: #14110e;
+  --text-default: #241e18;
+  --text-muted-c: #6a6158;
+  --text-faint: #736a60; /* AA 4.7:1 sobre o canvas */
+  --text-on-action: #ffffff;
+  --text-on-inverse: #f4f1ec;
+
+  --line-subtle: rgba(40, 32, 24, 0.07);
+  --line-default: rgba(40, 32, 24, 0.12);
+  --line-strong: rgba(40, 32, 24, 0.22);
+
+  --state-hover: rgba(160, 120, 80, 0.07);
+  --state-active: rgba(160, 120, 80, 0.13);
+  --state-selected: rgba(160, 120, 80, 0.1);
+
+  --action-bg: #8f6a42;
+  --action-bg-hover: #7f5d39;
+  --action-bg-active: #6b4f31;
+  --action-fg: #ffffff;
+
+  --accent-c: #84613b; /* AA 5.0:1 sobre o canvas */
+  --accent-strong: #6b4f31;
+  --accent-soft-c: rgba(160, 120, 80, 0.12);
+  --accent-line: rgba(143, 106, 66, 0.42);
+
+  --pos: #1f7a55;
+  --pos-soft: rgba(31, 122, 85, 0.1);
+  --pos-line: rgba(31, 122, 85, 0.32);
+  --neg: #b04438;
+  --neg-soft: rgba(176, 68, 56, 0.09);
+  --neg-line: rgba(176, 68, 56, 0.32);
+  --warn: #8f6210;
+  --warn-soft: rgba(176, 124, 26, 0.11);
+  --warn-line: rgba(176, 124, 26, 0.36);
+  --info: #3d6a96;
+  --info-soft: rgba(61, 106, 150, 0.09);
+  --info-line: rgba(61, 106, 150, 0.32);
+  --neutral-soft: rgba(40, 32, 24, 0.05);
+
+  --chart-1: #a07850;
+  --chart-2: #5e5246;
+  --chart-3: #1f7a55;
+  --chart-4: #b04438;
+  --chart-5: #3d6a96;
+  --chart-grid: rgba(40, 32, 24, 0.08);
+  --chart-axis: #857c72;
+
+  --field-bg: #ffffff;
+  --field-bg-hover: #fdfcfa;
+  --field-line: rgba(40, 32, 24, 0.18);
+
+  --elev-1: 0 1px 2px rgba(40, 28, 16, 0.05);
+  --elev-2: 0 10px 28px -12px rgba(40, 28, 16, 0.2);
+  --elev-3: 0 28px 64px -20px rgba(40, 28, 16, 0.3);
+
+  --mark-g-1: #45392f;
+  --mark-g-2: #2f2722;
+}
+
+/* Tokens independentes de tema ------------------------------------------- */
+:root {
+  /* Fundo da marca: o PNG do G (logo-mark-clear) pede tinta escura em qualquer tema. */
+  --brand-ink: #0b0a08;
+
+  /* Tipografia */
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'League Spartan', var(--font-ui);
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Consolas, monospace;
+  --fs-11: 0.6875rem;
+  --fs-12: 0.75rem;
+  --fs-13: 0.8125rem;
+  --fs-14: 0.875rem;
+  --fs-15: 0.9375rem;
+  --fs-16: 1rem;
+  --fs-18: 1.125rem;
+  --fs-20: 1.25rem;
+  --fs-24: 1.5rem;
+  --fs-28: 1.75rem;
+  --fs-32: 2rem;
+  --lh-tight: 1.2;
+  --lh-snug: 1.35;
+  --lh-base: 1.5;
+  --tracking-label: 0.06em;
+  --tracking-display: -0.015em;
+
+  /* Espaço — grade de 4px */
+  --sp-0: 0;
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.25rem;
+  --sp-6: 1.5rem;
+  --sp-8: 2rem;
+  --sp-10: 2.5rem;
+  --sp-12: 3rem;
+
+  /* Raio */
+  --r-xs: 3px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-full: 999px;
+
+  /* Controles */
+  --ctl-h-sm: 30px;
+  --ctl-h-md: 36px;
+  --ctl-h-lg: 44px;
+  --row-h: 40px;
+  --row-h-compact: 32px;
+
+  /* Layout */
+  --nav-width: 248px;
+  --header-h: 56px;
+  --content-max: 1440px;
+  --content-pad: var(--sp-6);
+
+  /* Camadas */
+  --z-sticky: 20;
+  --z-topbar: 30;
+  --z-sidebar-scrim: 35;
+  --z-sidebar: 40;
+  --z-dropdown: 60;
+  --z-drawer: 80;
+  --z-modal: 85;
+  --z-chat: 90;
+  --z-loading: 100;
+  --z-toast: 110;
+  --z-tour: 120;
+
+  /* Movimento */
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+  --dur-brand: 900ms;
+  --dur-loop: 1400ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-glass: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Foco */
+  --focus-ring: 0 0 0 2px var(--surface-canvas), 0 0 0 4px var(--accent-c);
+  --focus-ring-inset: inset 0 0 0 2px var(--accent-c);
+
+  /* Ângulo dos painéis da logo (usado no reflexo) */
+  --pane-angle: -14deg;
+}
+
+/* --------------------------------------------------------------------------
+   Aliases legados — o CSS das telas ainda usa estes nomes.
+   Apontam para os tokens novos; não declarar valores aqui.
+   -------------------------------------------------------------------------- */
+:root,
+[data-theme='dark'],
+[data-theme='light'] {
+  --bg-base: var(--surface-canvas);
+  --bg-elevated: var(--surface-raised);
+  --bg-panel: var(--surface-base);
+  --bg-panel-solid: var(--surface-base);
+  --bg-input: var(--field-bg);
+  --bg-hover: var(--state-hover);
+  --border: var(--line-default);
+  --border-strong: var(--line-strong);
+  --text: var(--text-strong);
+  --text-muted: var(--text-muted-c);
+  --text-dim: var(--text-faint);
+  --primary: var(--taupe-500);
+  --primary-bright: var(--taupe-400);
+  --primary-soft: var(--accent-soft-c);
+  --accent: var(--accent-c);
+  --accent-soft: var(--accent-soft-c);
+  --accent-glow: var(--accent-line);
+  --success: var(--pos);
+  --success-soft: var(--pos-soft);
+  --danger: var(--neg);
+  --danger-soft: var(--neg-soft);
+  --glass-shine: none;
+  --shadow: var(--elev-1);
+  --radius: var(--r-md);
+  --radius-sm: var(--r-sm);
+  --surface: var(--surface-base);
+}

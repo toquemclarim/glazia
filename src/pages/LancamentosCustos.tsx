@@ -1,4 +1,8 @@
-import { ArrowLeft, Loader2, Pencil, Trash2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  Pencil,
+  Trash2,
+} from 'lucide-react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { ItemPreview } from '../components/ItemPreview'
 import { SearchableSelect } from '../components/SearchableSelect'
@@ -18,6 +22,9 @@ import type {
   CustoEstoqueResumo,
   VendaResumo,
 } from '../types'
+import { EmptyState } from '../components/ui/EmptyState'
+import { GlaziaSpinner } from '../components/ui/GlaziaSpinner'
+import { StatusBadge } from '../components/ui/StatusBadge'
 
 function dataBr(iso?: string | null) {
   if (!iso) return ''
@@ -88,7 +95,7 @@ function FormShell({
       <div className="lanc-form-layout">
         <div className="lanc-form-main">
           <div className="lanc-wizard-top">
-            <button type="button" className="btn-ghost lanc-back" onClick={onBack}>
+            <button type="button" className="btn btn-ghost btn-sm lanc-back" onClick={onBack}>
               <ArrowLeft size={16} /> Voltar
             </button>
             <h2>{title}</h2>
@@ -188,13 +195,13 @@ export function GerenciarCustos({
   return (
     <div className="lanc-form-shell glass fade-up cost">
       <div className="lanc-wizard-top">
-        <button type="button" className="btn-ghost lanc-back" onClick={onBack}>
+        <button type="button" className="btn btn-ghost btn-sm lanc-back" onClick={onBack}>
           <ArrowLeft size={16} /> Voltar
         </button>
         <h2>Gerenciar custos</h2>
       </div>
 
-      <div className="lanc-fields-row" style={{ marginBottom: '1rem' }}>
+      <div className="lanc-fields-row lanc-busca">
         <div className="field grow">
           <label htmlFor="gerenciar-custo-busca">Pesquisar</label>
           <input
@@ -229,54 +236,85 @@ export function GerenciarCustos({
 
       {loading ? (
         <p className="lanc-muted">
-          <Loader2 className="spin" size={16} /> Carregando custos…
+          <GlaziaSpinner size={16} /> Carregando custos…
         </p>
       ) : itens.length === 0 ? (
-        <p className="lanc-muted">
-          {vinculo === 'estoque'
-            ? 'Nenhum custo de estoque neste mês.'
-            : vinculo === 'venda'
-              ? 'Nenhum custo associado a venda neste mês.'
-              : 'Nenhum custo neste mês.'}
-        </p>
+        <EmptyState
+          compact
+          title={
+            vinculo === 'estoque'
+              ? 'Nenhum custo de estoque neste mês.'
+              : vinculo === 'venda'
+                ? 'Nenhum custo associado a venda neste mês.'
+                : 'Nenhum custo neste mês.'
+          }
+        />
       ) : (
-        <ul className="home-venc-list" style={{ margin: 0 }}>
-          {itens.map((c) => (
-            <li key={c.idCusto}>
-              <div>
-                <strong>
-                  {c.dataCusto.split('-').reverse().join('/')} · {money(c.valor)}
-                </strong>
-                <span>
-                  {[c.tipoCusto, c.descricao, c.linha]
-                    .filter(Boolean)
-                    .join(' · ')}
-                  {` · ${c.quantidade.toLocaleString('pt-BR')} × ${money(c.valorUnitario)}`}
-                  {c.observacao ? ` · ${c.observacao}` : ''}
-                  {etiquetaVenda(c) ? ` · ${etiquetaVenda(c)}` : ''}
-                </span>
-              </div>
-              <div style={{ display: 'flex', gap: '0.35rem' }}>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => onEdit(c.idCusto)}
-                  title="Editar"
-                >
-                  <Pencil size={14} /> Editar
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setConfirmId(c.idCusto)}
-                  title="Excluir"
-                >
-                  <Trash2 size={14} /> Excluir
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="table-wrap lanc-tabela">
+          <table className="data">
+            <thead>
+              <tr>
+                <th className="date">Data</th>
+                <th>Custo</th>
+                <th>Vínculo</th>
+                <th className="num">Qtd. × unitário</th>
+                <th className="num">Valor</th>
+                <th className="actions">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {itens.map((c) => (
+                <tr key={c.idCusto}>
+                  <td className="date">
+                    {c.dataCusto.split('-').reverse().join('/')}
+                  </td>
+                  <td>
+                    <span className="strong">
+                      {[c.tipoCusto, c.descricao].filter(Boolean).join(' · ')}
+                    </span>
+                    {(c.linha || c.observacao) && (
+                      <span className="cell-sub">
+                        {[c.linha, c.observacao].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    <StatusBadge tone={c.associadoAVenda ? 'accent' : 'neutral'}>
+                      {c.associadoAVenda ? 'Venda' : 'Estoque'}
+                    </StatusBadge>
+                    {etiquetaVenda(c) && (
+                      <span className="cell-sub">{etiquetaVenda(c)}</span>
+                    )}
+                  </td>
+                  <td className="num cell-muted">
+                    {c.quantidade.toLocaleString('pt-BR')} × {money(c.valorUnitario)}
+                  </td>
+                  <td className="num strong">{money(c.valor)}</td>
+                  <td className="actions">
+                    <div className="btn-group">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => onEdit(c.idCusto)}
+                        title="Editar"
+                      >
+                        <Pencil size={14} /> Editar
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setConfirmId(c.idCusto)}
+                        title="Excluir"
+                      >
+                        <Trash2 size={14} /> Excluir
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {erro && <p className="lanc-error">{erro}</p>}
@@ -311,13 +349,14 @@ export function GerenciarCustos({
               </button>
               <button
                 type="button"
-                className="btn btn-accent"
+                className="btn btn-danger"
                 disabled={excluindo}
+                aria-busy={excluindo || undefined}
                 onClick={() => void confirmarExclusao()}
               >
                 {excluindo ? (
                   <>
-                    <Loader2 className="spin" size={16} /> Excluindo…
+                    <GlaziaSpinner size={16} /> Excluindo…
                   </>
                 ) : (
                   'Sim, excluir custo'
@@ -571,7 +610,7 @@ export function FormCusto({
     >
       {loading ? (
         <p className="lanc-muted">
-          <Loader2 className="spin" size={16} /> Carregando…
+          <GlaziaSpinner size={16} /> Carregando…
         </p>
       ) : (
         <form className="lanc-form-grid" onSubmit={(e) => void salvar(e)}>
@@ -816,7 +855,7 @@ export function FormCusto({
             <button type="submit" className="btn btn-accent" disabled={salvando}>
               {salvando ? (
                 <>
-                  <Loader2 className="spin" size={16} /> Salvando…
+                  <GlaziaSpinner size={16} /> Salvando…
                 </>
               ) : editando ? (
                 'Salvar alterações'

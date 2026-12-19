@@ -4,7 +4,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { AuthContext } from '../auth/auth-context';
-import { assertOperador } from '../auth/roles';
 import { DatabaseService } from '../database/database.service';
 import {
   AtualizarClienteDto,
@@ -73,16 +72,11 @@ export class ClientesService {
     return this.db.table('dim_cliente');
   }
 
-  private assertOperador(auth: AuthContext) {
-    assertOperador(auth);
-  }
-
   async listar(
     auth: AuthContext,
     q?: string,
     status: StatusClienteFiltro = 'ativos',
   ) {
-    this.assertOperador(auth);
     const rows = await this.db.query<ClienteRow>(
       `
       SELECT ${SELECT_COLS}
@@ -118,13 +112,11 @@ export class ClientesService {
   }
 
   async obter(auth: AuthContext, id: string) {
-    this.assertOperador(auth);
     const row = await this.buscarNaEmpresa(auth.empresaId, id);
     return this.toDto(row);
   }
 
   async criar(auth: AuthContext, dto: CriarClienteDto) {
-    this.assertOperador(auth);
     const dados = this.normalizar(dto);
 
     await this.assertDocumentoUnico(auth.empresaId, dados.cpf, dados.cnpj);
@@ -151,16 +143,10 @@ export class ClientesService {
   }
 
   async atualizar(auth: AuthContext, id: string, dto: AtualizarClienteDto) {
-    this.assertOperador(auth);
     await this.buscarNaEmpresa(auth.empresaId, id);
     const dados = this.normalizar(dto);
 
-    await this.assertDocumentoUnico(
-      auth.empresaId,
-      dados.cpf,
-      dados.cnpj,
-      id,
-    );
+    await this.assertDocumentoUnico(auth.empresaId, dados.cpf, dados.cnpj, id);
 
     await this.db.query(
       `
@@ -227,7 +213,6 @@ export class ClientesService {
   }
 
   async desativar(auth: AuthContext, id: string) {
-    this.assertOperador(auth);
     await this.buscarNaEmpresa(auth.empresaId, id);
 
     await this.db.query(
@@ -243,7 +228,6 @@ export class ClientesService {
   }
 
   async reativar(auth: AuthContext, id: string) {
-    this.assertOperador(auth);
     await this.buscarNaEmpresa(auth.empresaId, id, true);
 
     await this.db.query(
@@ -265,11 +249,9 @@ export class ClientesService {
     }
 
     const nomeCompleto =
-      limparTexto(dto.nomeCompleto) ??
-      (dto.tipoPessoa === 'PF' ? nome : null);
+      limparTexto(dto.nomeCompleto) ?? (dto.tipoPessoa === 'PF' ? nome : null);
     const razaoSocial =
-      limparTexto(dto.razaoSocial) ??
-      (dto.tipoPessoa === 'PJ' ? nome : null);
+      limparTexto(dto.razaoSocial) ?? (dto.tipoPessoa === 'PJ' ? nome : null);
 
     return {
       nome,
@@ -282,9 +264,7 @@ export class ClientesService {
       cnpj: dto.tipoPessoa === 'PJ' ? limparDoc(dto.cnpj) : null,
       rg: dto.tipoPessoa === 'PF' ? limparTexto(dto.rg, 30) : null,
       inscricao_estadual:
-        dto.tipoPessoa === 'PJ'
-          ? limparTexto(dto.inscricaoEstadual, 30)
-          : null,
+        dto.tipoPessoa === 'PJ' ? limparTexto(dto.inscricaoEstadual, 30) : null,
       inscricao_municipal:
         dto.tipoPessoa === 'PJ'
           ? limparTexto(dto.inscricaoMunicipal, 30)

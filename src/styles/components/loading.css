@@ -1,0 +1,79 @@
+/* ==========================================================================
+   Carregamento — tela inteira e skeleton.
+   ========================================================================== */
+
+.loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-loading);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-5);
+  background: var(--overlay-bg-strong);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+}
+
+.loading-text {
+  font-size: var(--fs-11);
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-muted-c);
+}
+
+/* Carregamento dentro de painel: spinner + texto, centralizado. */
+.loading-inline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  padding: var(--sp-8) var(--sp-4);
+  color: var(--text-muted-c);
+  font-size: var(--fs-13);
+}
+
+/* —— Skeleton ——————————————————————————————————————————————————————————
+   Reflexo diagonal no ângulo dos painéis da logo, no lugar do brilho
+   genérico. */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  display: block;
+  background: var(--neutral-soft);
+  border-radius: var(--r-xs);
+}
+
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    58deg,
+    transparent 30%,
+    var(--state-hover) 46%,
+    var(--line-default) 50%,
+    var(--state-hover) 54%,
+    transparent 70%
+  );
+  transform: translateX(-100%);
+  animation: ui-sheen 1.6s var(--ease-in-out) infinite;
+}
+
+.skeleton-text {
+  height: 0.75em;
+  width: 100%;
+}
+
+.skeleton-value {
+  height: 1.5rem;
+  width: 60%;
+}
+
+.skeleton-row {
+  height: var(--row-h);
+  border-radius: 0;
+  border-bottom: 1px solid var(--line-subtle);
+}

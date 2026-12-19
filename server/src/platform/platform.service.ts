@@ -6,7 +6,8 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../auth/auth-context';
-import { hashPassword } from '../auth/password.util';
+import { PermissoesService } from '../auth/permissoes.service';
+import { SupabaseAuthService } from '../auth/supabase-auth.service';
 import { UsuariosStore } from '../auth/usuarios.store';
 import { DatabaseService } from '../database/database.service';
 import { DespesasFixasService } from '../despesas-fixas/despesas-fixas.service';
@@ -46,6 +47,8 @@ export class PlatformService {
     private readonly db: DatabaseService,
     private readonly usuariosStore: UsuariosStore,
     private readonly despesasFixas: DespesasFixasService,
+    private readonly supabase: SupabaseAuthService,
+    private readonly permissoes: PermissoesService,
   ) {}
 
   private get tabelaEmpresa() {
@@ -164,7 +167,9 @@ export class PlatformService {
       { id: idEmpresa },
     );
     const empresaId =
-      existente.length > 0 ? `${idEmpresa}-${randomUUID().slice(0, 8)}` : idEmpresa;
+      existente.length > 0
+        ? `${idEmpresa}-${randomUUID().slice(0, 8)}`
+        : idEmpresa;
 
     const trialInicio =
       dto.status === 'trial' ? new Date().toISOString() : null;
@@ -200,14 +205,29 @@ export class PlatformService {
       },
     );
 
-    const diretor = await this.usuariosStore.createUsuario({
-      idUser: `user-${randomUUID()}`,
-      empresaId,
-      email: emailDiretor,
-      senhaHash: hashPassword(dto.diretorSenhaTemporaria),
-      nomeCompleto: dto.diretorNome.trim(),
-      cargo: 'DIRETOR',
+    // O Diretor recebe um convite por e-mail e define a própria senha.
+    const nomeDiretor = dto.diretorNome.trim();
+    const authUserId = await this.supabase.convidar(emailDiretor, {
+      nome: nomeDiretor,
+      empresa: dto.nomeFantasia.trim(),
+      cargo: 'Diretor',
+      convidadoPor: 'Equipe Glazia',
     });
+    let diretor: Awaited<ReturnType<UsuariosStore['createUsuario']>>;
+    try {
+      diretor = await this.usuariosStore.createUsuario({
+        idUser: `user-${randomUUID()}`,
+        empresaId,
+        email: emailDiretor,
+        authUserId,
+        nomeCompleto: nomeDiretor,
+        cargo: 'DIRETOR',
+        deveTrocarSenha: true,
+      });
+    } catch (error) {
+      await this.supabase.excluirSilencioso(authUserId);
+      throw error;
+    }
 
     let custosIniciais = 0;
     if (dto.comCustosIniciais !== false) {
@@ -220,7 +240,8 @@ export class PlatformService {
           cargo: 'DIRETOR',
           dataNascimento: null,
         };
-        const seed = await this.despesasFixas.seedTemplateVidracaria(authDiretor);
+        const seed =
+          await this.despesasFixas.seedTemplateVidracaria(authDiretor);
         custosIniciais = seed.quantidade;
       } catch (error) {
         this.logger.warn(
@@ -240,7 +261,7 @@ export class PlatformService {
         nomeCompleto: diretor.nome_completo,
         cargo: diretor.cargo,
       },
-      senhaTemporaria: dto.diretorSenhaTemporaria,
+      conviteEnviadoPara: emailDiretor,
       custosIniciais,
     };
   }
@@ -279,6 +300,8 @@ export class PlatformService {
       },
     );
 
+    // Plano muda o que "exportar" libera.
+    this.permissoes.invalidar(idEmpresa);
     return this.obterEmpresa(idEmpresa);
   }
 

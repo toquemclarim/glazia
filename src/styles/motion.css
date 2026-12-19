@@ -1,0 +1,244 @@
+/* ==========================================================================
+   Movimento — keyframes da marca, utilitários e redução de movimento.
+   Regra: animar só transform e opacity (o traçado do G, em SVG pequeno,
+   é a única exceção: stroke-dashoffset).
+   ========================================================================== */
+
+/* —— Marca G ———————————————————————————————————————————————————————— */
+@keyframes gm-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gm-write {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* A barra nasce presa à perna direita e avança para dentro: fecha a letra. */
+@keyframes gm-bar-close {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes gm-bar-settle {
+  0% {
+    transform: scaleX(0);
+  }
+  62% {
+    transform: scaleX(1.08);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes gm-trace {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 14;
+  }
+  14%,
+  86% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -100;
+  }
+}
+
+@keyframes gm-sheen {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(640px);
+  }
+}
+
+@keyframes gm-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+@keyframes gm-glint {
+  from {
+    opacity: 1;
+    stroke-dashoffset: 12;
+  }
+  to {
+    opacity: 1;
+    stroke-dashoffset: -100;
+  }
+}
+
+@keyframes gm-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* —— Spinner ———————————————————————————————————————————————————————— */
+@keyframes gs-run {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+/* —— Interface —————————————————————————————————————————————————————— */
+@keyframes ui-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ui-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ui-pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ui-drawer {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* Reflexo do skeleton: faixa diagonal no ângulo dos painéis da logo. */
+@keyframes ui-sheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Entrada de conteúdo: curta e sóbria.
+   Sempre "backwards", nunca "both": uma animação de transform que continua
+   em efeito transforma o elemento em bloco de contenção, e um modal
+   (position: fixed) dentro dele deixa de cobrir a tela toda. */
+.fade-up {
+  animation: ui-enter var(--dur-3) var(--ease-out) backwards;
+}
+
+.fade-up-delay-1 {
+  animation-delay: 40ms;
+}
+
+.fade-up-delay-2 {
+  animation-delay: 80ms;
+}
+
+.fade-up-delay-3 {
+  animation-delay: 120ms;
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+/* —— Redução de movimento ——————————————————————————————————————————— */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* A marca fica estática e inteira. */
+  .gm .gm-write {
+    stroke-dashoffset: 0 !important;
+  }
+
+  .gm .gm-trace,
+  .gm .gm-sheen,
+  .gm .gm-glint {
+    display: none !important;
+  }
+
+  /* Processamento vira só uma respiração lenta de opacidade. */
+  .gm[data-motion='process'],
+  .gm[data-motion='assemble'][data-loop],
+  .gs {
+    animation: gm-pulse 2.4s ease-in-out infinite !important;
+  }
+
+  .gs .gs-runner {
+    stroke-dasharray: none !important;
+    opacity: 0.85;
+  }
+
+  .gs .gs-track {
+    opacity: 0 !important;
+  }
+
+  .spin {
+    animation: gm-pulse 2.4s ease-in-out infinite !important;
+  }
+}

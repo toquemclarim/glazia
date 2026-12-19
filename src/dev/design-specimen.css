@@ -1,0 +1,93 @@
+/* Mostruário do design system (/__ds). Só carrega em desenvolvimento,
+   junto com o DesignSpecimen (import dinâmico em App.tsx). */
+@layer pages {
+  .ds {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-5);
+  }
+
+  .ds .kpi-row,
+  .ds .toolbar {
+    margin-bottom: 0;
+  }
+
+  .ds-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-5);
+  }
+
+  .ds-motion {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: var(--sp-5);
+  }
+
+  .ds-motion figure {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-5) var(--sp-3);
+    border: 1px solid var(--line-subtle);
+    border-radius: var(--r-sm);
+    background: var(--surface-sunken);
+  }
+
+  .ds-motion figcaption {
+    font-size: var(--fs-12);
+    color: var(--text-muted-c);
+    text-align: center;
+  }
+
+  .ds-spinners span {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-4);
+    height: 72px;
+    color: var(--accent-c);
+  }
+
+  .ds-dialog-demo {
+    display: flex;
+    justify-content: center;
+    padding: var(--sp-8);
+    border: 1px dashed var(--line-default);
+    border-radius: var(--r-md);
+  }
+
+  .ds-dialog-demo .dialog {
+    animation: none;
+  }
+
+  @media (max-width: 900px) {
+    .ds-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .ds-compare {
+    display: flex;
+    justify-content: center;
+    gap: var(--sp-10);
+    margin-bottom: var(--sp-5);
+  }
+
+  .ds-compare figure {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+
+  .ds-compare img {
+    height: 180px;
+    width: auto;
+  }
+
+  .ds-compare figcaption {
+    font-size: var(--fs-12);
+    color: var(--text-muted-c);
+  }
+}

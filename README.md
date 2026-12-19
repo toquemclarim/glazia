@@ -53,12 +53,11 @@ Por isso, o isolamento multi-tenant não depende apenas da interface. Ele é apl
 ```mermaid
 flowchart LR
     U[Usuário] --> WEB[React + Vite]
-    WEB -->|E-mail e senha| API[NestJS + Fastify]
-    API -->|Valida hash em ctl_usuario| DB[(Supabase PostgreSQL)]
-    API -->|JWT assinado| WEB
-    WEB -->|Bearer JWT| API
-    API --> GUARD[AuthGuard]
-    GUARD -->|Resolve id_empresa| API
+    WEB -->|E-mail e senha| SAUTH[Supabase Auth]
+    SAUTH -->|access_token JWT| WEB
+    WEB -->|Bearer access_token| API[NestJS + Fastify]
+    API --> GUARD[AuthGuard + PermissaoGuard]
+    GUARD -->|Valida pelo JWKS, busca cargo e empresa| DB[(Supabase PostgreSQL)]
     DB --> API
     API --> WEB
     DB -. ETL futuro .-> BQ[(BigQuery)]
@@ -66,14 +65,20 @@ flowchart LR
 
 ### Fluxo de segurança
 
-1. O frontend envia e-mail e senha para `POST /auth/login`.
-2. A API confere a senha contra o hash scrypt em `analytics.ctl_usuario`.
-3. A API devolve um JWT que ela mesma assina com `JWT_SECRET`.
-4. O `AuthGuard` valida o token e monta o contexto autenticado.
-5. O `id_empresa` é obtido no servidor e nunca aceito do navegador.
-6. A API aplica o filtro de tenant explicitamente em toda consulta.
-7. Constraints de PK, FK e CHECK barram dados inconsistentes no banco.
-8. A RLS está ativa sem policies, bloqueando a Data API pública; só a
+1. O frontend entra pelo Supabase Auth (`signInWithPassword`). Senha,
+   convite, recuperação de senha e refresh da sessão ficam no Supabase.
+2. O frontend manda o `access_token` como Bearer para a API.
+3. O `AuthGuard` valida assinatura, emissor e validade pelo JWKS do projeto
+   e acha o usuário em `analytics.ctl_usuario` pelo `auth_user_id`.
+4. Cargo, empresa e "ativo" vêm sempre do banco, nunca do token: desativar
+   alguém vale na próxima requisição.
+5. O `PermissaoGuard` confere o `@Permissao` da rota contra a grade
+   cargo × módulo da empresa (`analytics.cfg_permissao` + padrão em
+   `server/src/auth/permissoes.ts`). Rota sem declaração é negada.
+6. O `id_empresa` é obtido no servidor e nunca aceito do navegador.
+7. A API aplica o filtro de tenant explicitamente em toda consulta.
+8. Constraints de PK, FK e CHECK barram dados inconsistentes no banco.
+9. A RLS está ativa sem policies, bloqueando a Data API pública; só a
    conexão direta da API, feita como owner, enxerga os schemas.
 
 ## Tecnologias
@@ -179,11 +184,14 @@ CORS_ORIGIN=http://localhost:5173
 DATABASE_URL=postgresql://postgres.<ref>:<senha>@<host-do-pooler>:5432/postgres
 DB_SCHEMA=analytics
 DB_CATALOG_SCHEMA=dt_catalogo
-JWT_SECRET=uma-chave-longa-e-aleatoria
+SUPABASE_URL=https://<ref>.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=<service_role>
+AUTH_REDIRECT_URL=http://localhost:5173/definir-senha
 ```
 
-> A `DATABASE_URL` contém a senha do banco. Ela fica apenas em `server/.env`,
-> que é ignorado pelo Git, e nunca no frontend, em logs ou no repositório.
+> A `DATABASE_URL` e a `SUPABASE_SERVICE_ROLE_KEY` são segredos. Ficam apenas
+> em `server/.env`, que é ignorado pelo Git, e nunca no frontend, em logs ou
+> no repositório.
 
 ### 5. Inicie frontend e API
 

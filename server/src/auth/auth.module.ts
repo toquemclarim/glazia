@@ -1,8 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
-import { JwtModule } from '@nestjs/jwt';
-import type { Environment } from '../config/env';
 import { DespesasFixasModule } from '../despesas-fixas/despesas-fixas.module';
 import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
@@ -10,31 +7,32 @@ import { AuthService } from './auth.service';
 import { ContaController } from './conta.controller';
 import { EquipeController } from './equipe.controller';
 import { EquipeService } from './equipe.service';
+import { OnboardingController } from './onboarding.controller';
+import { OnboardingService } from './onboarding.service';
+import { PermissaoGuard } from './permissao.guard';
+import { PermissoesService } from './permissoes.service';
+import { SupabaseAuthService } from './supabase-auth.service';
 import { UsuariosStore } from './usuarios.store';
 
 @Module({
-  imports: [
-    DespesasFixasModule,
-    JwtModule.registerAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService<Environment, true>) => ({
-        secret: config.get('JWT_SECRET', { infer: true }),
-        signOptions: {
-          expiresIn: config.get('JWT_EXPIRES_IN', { infer: true }),
-        },
-      }),
-    }),
+  imports: [DespesasFixasModule],
+  controllers: [
+    AuthController,
+    ContaController,
+    EquipeController,
+    OnboardingController,
   ],
-  controllers: [AuthController, ContaController, EquipeController],
   providers: [
     AuthService,
     EquipeService,
+    OnboardingService,
+    PermissoesService,
+    SupabaseAuthService,
     UsuariosStore,
-    {
-      provide: APP_GUARD,
-      useClass: AuthGuard,
-    },
+    // Ordem importa: primeiro identifica o usuário, depois checa a permissão.
+    { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: PermissaoGuard },
   ],
-  exports: [AuthService, JwtModule, UsuariosStore],
+  exports: [AuthService, PermissoesService, SupabaseAuthService, UsuariosStore],
 })
 export class AuthModule {}

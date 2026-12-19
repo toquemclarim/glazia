@@ -1,4 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
+import { Autenticado } from './auth/acesso.decorator';
 import { AuthService } from './auth/auth.service';
 import { CurrentAuth } from './auth/current-auth.decorator';
 import type { AuthContext } from './auth/auth-context';
@@ -25,6 +26,7 @@ export class AppController {
   }
 
   /** Compat: mesmo payload de /auth/me (inclui plano da empresa). */
+  @Autenticado()
   @Get('me')
   getMe(@CurrentAuth() auth: AuthContext) {
     return this.authService.me(auth);

@@ -45,12 +45,9 @@ export class CriarEmpresaPlatformDto {
   @MinLength(2)
   diretorNome!: string;
 
+  /** Recebe o convite por e-mail (Supabase Auth) para definir a senha. */
   @IsEmail()
   diretorEmail!: string;
-
-  @IsString()
-  @MinLength(6)
-  diretorSenhaTemporaria!: string;
 
   /** Se true (padrão), cria despesas fixas ilustrativas da vidraçaria. */
   @IsOptional()

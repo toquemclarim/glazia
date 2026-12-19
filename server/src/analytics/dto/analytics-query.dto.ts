@@ -1,11 +1,5 @@
 import { Type } from 'class-transformer';
-import {
-  IsNumber,
-  IsOptional,
-  IsString,
-  Matches,
-  Min,
-} from 'class-validator';
+import { IsNumber, IsOptional, IsString, Matches, Min } from 'class-validator';
 
 export class MesQueryDto {
   /** Formato YYYY-MM. Se omitido, usa o mês atual (UTC). */
@@ -28,4 +22,10 @@ export class MarcarRecebidoDto {
   @IsNumber()
   @Min(0.01)
   valorRecebido?: number;
+
+  /** Dia em que o dinheiro entrou (YYYY-MM-DD). Vazio = hoje. */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  dataRecebimento?: string;
 }

@@ -5,7 +5,6 @@ import {
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'crypto';
 import {
   diasRestantesTrial,
@@ -16,44 +15,33 @@ import {
 } from '../billing/subscription';
 import { DatabaseService } from '../database/database.service';
 import { DespesasFixasService } from '../despesas-fixas/despesas-fixas.service';
-import type { AuthContext, JwtPayload } from './auth-context';
+import type { AuthContext } from './auth-context';
 import type { SignupDto } from './dto/signup.dto';
 import { normalizarDiaInicio } from '../periodo/periodo';
-import { hashPassword, verifyPassword } from './password.util';
-import { assertDiretoria } from './roles';
+import { PermissoesService } from './permissoes.service';
+import { SupabaseAuthService } from './supabase-auth.service';
 import { UsuariosStore, type UsuarioAuthRow } from './usuarios.store';
 
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  /** Último acesso visto por este processo (mostrado no perfil). */
   private readonly lastLogins = new Map<string, string>();
+  /** Empresas cujo início do teste já foi conferido por este processo. */
+  private readonly trialConferido = new Set<string>();
 
   constructor(
-    private readonly jwtService: JwtService,
+    private readonly supabase: SupabaseAuthService,
     private readonly usuariosStore: UsuariosStore,
     private readonly db: DatabaseService,
     private readonly despesasFixas: DespesasFixasService,
+    private readonly permissoes: PermissoesService,
   ) {}
 
-  async login(email: string, password: string) {
-    const user = await this.usuariosStore.findByEmail(email);
-    if (!user || !verifyPassword(password, user.senha_hash)) {
-      throw new UnauthorizedException('Credenciais inválidas');
-    }
-
-    await this.refreshEmpresaStatus(user);
-    await this.assertPodeAutenticar(user);
-
-    const ultimoLogin = new Date().toISOString();
-    this.lastLogins.set(user.id_user, ultimoLogin);
-    void this.usuariosStore.touchUltimoLogin(user.id_user, ultimoLogin);
-
-    return this.issueTokenForUser(user, ultimoLogin);
-  }
-
   /**
-   * Autocadastro público: empresa em Trial (14 dias) + diretor DIRETOR.
-   * Autentica automaticamente; senha temporária força /primeiro-acesso.
+   * Autocadastro público: empresa em Trial (14 dias) + Diretor.
+   * O acesso é criado no Supabase Auth com a senha escolhida, mas só entra
+   * depois de confirmar o e-mail. Os 14 dias contam do primeiro acesso.
    */
   async signup(dto: SignupDto) {
     if (dto.senha !== dto.confirmarSenha) {
@@ -66,6 +54,7 @@ export class AuthService {
     const emailLogin = dto.emailLogin.trim().toLowerCase();
     const emailContato = dto.emailContato.trim().toLowerCase();
     const telefone = dto.telefone.replace(/\D/g, '');
+    const nomeDiretor = dto.nomeDiretor.trim();
 
     if (telefone.length < 10 || telefone.length > 11) {
       throw new BadRequestException('Telefone inválido');
@@ -77,56 +66,74 @@ export class AuthService {
     }
 
     const empresaId = await this.criarIdEmpresa(dto.nomeFantasia);
-    const inicio = new Date();
-    const fim = trialFimFrom(inicio);
-
-    await this.db.query(
-      `
-      INSERT INTO ${this.db.table('dim_empresa')} (
-        id_empresa, nome_fantasia, razao_social, cnpj, plano_assinatura,
-        data_onboarding, status_assinatura, contato_nome, contato_email,
-        contato_telefone, trial_inicio, trial_fim, dia_inicio_periodo,
-        criado_em, alterado_em
-      ) VALUES (
-        @idEmpresa, @nome, @razao, @cnpj, 'TRIAL',
-        CURRENT_DATE, 'trial', @contatoNome, @contatoEmail,
-        @telefone, @trialInicio, @trialFim, @diaInicio, now(), NULL
-      )
-    `,
-      {
-        idEmpresa: empresaId,
-        nome: dto.nomeFantasia.trim(),
-        razao: dto.razaoSocial?.trim() || null,
-        cnpj: dto.cnpj?.replace(/\D/g, '') || null,
-        contatoNome: dto.nomeDiretor.trim(),
-        contatoEmail: emailContato,
-        telefone,
-        trialInicio: inicio.toISOString(),
-        trialFim: fim.toISOString(),
-        diaInicio: normalizarDiaInicio(dto.diaInicioPeriodo),
-      },
+    const authUserId = await this.supabase.criarAguardandoConfirmacao(
+      emailLogin,
+      dto.senha,
+      nomeDiretor,
     );
+    // Antes de gravar a empresa: se o e-mail não sai, não sobra nada pela metade.
+    try {
+      await this.supabase.enviarConfirmacaoCadastro(emailLogin);
+    } catch (error) {
+      await this.supabase.excluirSilencioso(authUserId);
+      throw error;
+    }
 
-    const diretor = await this.usuariosStore.createUsuario({
-      idUser: `user-${randomUUID()}`,
-      empresaId,
-      email: emailLogin,
-      senhaHash: hashPassword(dto.senha),
-      nomeCompleto: dto.nomeDiretor.trim(),
-      cargo: 'DIRETOR',
-      deveTrocarSenha: true,
-    });
+    let diretor: UsuarioAuthRow;
+    try {
+      const inicio = new Date();
+      await this.db.query(
+        `
+        INSERT INTO ${this.db.table('dim_empresa')} (
+          id_empresa, nome_fantasia, razao_social, cnpj, plano_assinatura,
+          data_onboarding, status_assinatura, contato_nome, contato_email,
+          contato_telefone, trial_inicio, trial_fim, dia_inicio_periodo,
+          criado_em, alterado_em
+        ) VALUES (
+          @idEmpresa, @nome, @razao, @cnpj, 'TRIAL',
+          CURRENT_DATE, 'trial', @contatoNome, @contatoEmail,
+          @telefone, @trialInicio, @trialFim, @diaInicio, now(), NULL
+        )
+      `,
+        {
+          idEmpresa: empresaId,
+          nome: dto.nomeFantasia.trim(),
+          razao: dto.razaoSocial?.trim() || null,
+          cnpj: dto.cnpj?.replace(/\D/g, '') || null,
+          contatoNome: nomeDiretor,
+          contatoEmail: emailContato,
+          telefone,
+          trialInicio: inicio.toISOString(),
+          trialFim: trialFimFrom(inicio).toISOString(),
+          diaInicio: normalizarDiaInicio(dto.diaInicioPeriodo),
+        },
+      );
+
+      diretor = await this.usuariosStore.createUsuario({
+        idUser: `user-${randomUUID()}`,
+        empresaId,
+        email: emailLogin,
+        authUserId,
+        nomeCompleto: nomeDiretor,
+        cargo: 'DIRETOR',
+        // A senha foi escolhida agora; não há senha temporária para trocar.
+        deveTrocarSenha: false,
+      });
+    } catch (error) {
+      await this.supabase.excluirSilencioso(authUserId);
+      await this.db
+        .query(
+          `DELETE FROM ${this.db.table('dim_empresa')} WHERE id_empresa = @id`,
+          { id: empresaId },
+        )
+        .catch(() => undefined);
+      throw error;
+    }
 
     try {
-      const authDiretor: AuthContext = {
-        userId: diretor.id_user,
-        email: diretor.email,
-        empresaId,
-        nomeCompleto: diretor.nome_completo,
-        cargo: 'DIRETOR',
-        dataNascimento: null,
-      };
-      await this.despesasFixas.seedTemplateVidracaria(authDiretor);
+      await this.despesasFixas.seedTemplateVidracaria(
+        this.toAuthContext(diretor),
+      );
     } catch (error) {
       this.logger.warn(
         `Seed custos trial falhou (${empresaId}): ${
@@ -139,32 +146,30 @@ export class AuthService {
       `Signup trial: ${empresaId} · ${emailLogin} · ${TRIAL_DIAS} dias`,
     );
 
-    return this.issueTokenForUser(diretor);
+    return { ok: true, email: emailLogin, confirmacaoPendente: true };
   }
 
-  verifyToken(token: string): JwtPayload {
-    try {
-      return this.jwtService.verify<JwtPayload>(token);
-    } catch {
-      throw new UnauthorizedException('Sessão inválida ou expirada');
-    }
-  }
-
+  /**
+   * Token do Supabase → usuário do Glazia. Cargo, empresa e "ativo" vêm do
+   * banco a cada requisição, então desativar alguém vale na hora.
+   */
   async resolveAuthFromToken(token: string): Promise<AuthContext> {
-    const payload = this.verifyToken(token);
-    const user = await this.usuariosStore.findById(payload.sub);
+    const { sub, email } = await this.supabase.verificarToken(token);
+    let user = await this.usuariosStore.findByAuthUserId(sub);
 
     if (!user) {
-      throw new UnauthorizedException('Sessão inválida ou usuário inativo');
+      throw new UnauthorizedException(
+        'Seu acesso ao Glazia não está ativo. Fale com o Diretor da sua empresa.',
+      );
     }
 
+    await this.iniciarTrialNoPrimeiroAcesso(user);
     await this.refreshEmpresaStatus(user);
     await this.assertPodeAutenticar(user);
 
-    if (this.isTokenStale(payload, user.alterado_em)) {
-      throw new UnauthorizedException(
-        'Sessão invalidada. Entre novamente com as novas credenciais.',
-      );
+    // Troca de e-mail é feita no Supabase (com confirmação); aqui só espelhamos.
+    if (email && email.toLowerCase() !== user.email.toLowerCase()) {
+      user = await this.sincronizarEmail(user, email.toLowerCase());
     }
 
     return this.toAuthContext(user);
@@ -190,46 +195,63 @@ export class AuthService {
       throw new UnauthorizedException('Sessão inválida ou usuário inativo');
     }
     await this.refreshEmpresaStatus(user);
-    return this.issueTokenForUser(
-      user,
-      this.lastLogins.get(auth.userId) ?? null,
-    ).then((s) => s.usuario);
-  }
 
-  async issueTokenForUser(user: UsuarioAuthRow, ultimoLogin?: string | null) {
-    const payload = this.toPayload(user);
-    const accessToken = await this.jwtService.signAsync(payload);
-    const assinatura = await this.usuariosStore.getEmpresaAssinatura(
-      user.id_empresa,
-    );
-    const plano = assinatura?.planoAssinatura ?? 'BASIC';
-    return {
-      accessToken,
-      usuario: this.toUsuario(
-        payload,
-        ultimoLogin ?? this.lastLogins.get(user.id_user) ?? null,
-        plano,
-        user.deve_trocar_senha,
-        assinatura,
-      ),
-    };
-  }
-
-  async changePassword(userId: string, senhaAtual: string, senhaNova: string) {
-    const user = await this.usuariosStore.findById(userId);
-    if (!user || !verifyPassword(senhaAtual, user.senha_hash)) {
-      throw new UnauthorizedException('Senha atual incorreta');
+    let ultimoLogin = this.lastLogins.get(user.id_user) ?? null;
+    if (!ultimoLogin) {
+      ultimoLogin = new Date().toISOString();
+      this.lastLogins.set(user.id_user, ultimoLogin);
+      void this.usuariosStore
+        .touchUltimoLogin(user.id_user, ultimoLogin)
+        .catch(() => undefined);
     }
 
-    const updated = await this.usuariosStore.updateUser(userId, {
-      senha_hash: hashPassword(senhaNova),
-    });
+    const [assinatura, permissoes] = await Promise.all([
+      this.usuariosStore.getEmpresaAssinatura(user.id_empresa),
+      this.permissoes.doUsuario(this.toAuthContext(user)),
+    ]);
+    const status = assinatura?.statusAssinatura ?? 'ativa';
+    const trialFim = assinatura?.trialFim ?? null;
 
-    const session = await this.issueTokenForUser(updated);
     return {
-      ...session,
-      mensagem: 'Senha alterada com sucesso',
+      id: user.id_user,
+      idUser: user.id_user,
+      email: user.email,
+      nome: user.nome_completo,
+      nomeCompleto: user.nome_completo,
+      empresaId: user.id_empresa,
+      cargo: user.cargo,
+      dataNascimento: user.data_nascimento,
+      ultimoLogin,
+      plano: assinatura?.planoAssinatura ?? 'BASIC',
+      /** Convidado que ainda não definiu a senha pelo link do e-mail. */
+      deveTrocarSenha:
+        user.cargo === 'PLATFORM' ? false : user.deve_trocar_senha,
+      statusAssinatura: status,
+      empresaNome: assinatura?.nomeFantasia ?? null,
+      trialInicio: assinatura?.trialInicio ?? null,
+      trialFim,
+      trialDiasRestantes:
+        status === 'trial' ? diasRestantesTrial(trialFim) : null,
+      empresaBloqueada: empresaBloqueada(status),
+      diaInicioPeriodo: assinatura?.diaInicioPeriodo ?? 1,
+      analiseInicio: assinatura?.analiseInicio ?? null,
+      saldoCaixaInicial: assinatura?.saldoCaixaInicial ?? null,
+      /** Diretor de empresa nova ainda não passou pelo assistente de primeiro acesso. */
+      onboardingPendente:
+        user.cargo === 'DIRETOR' &&
+        assinatura != null &&
+        assinatura.onboardingConcluidoEm == null,
+      permissoes,
+      podeConfigurarPermissoes: user.cargo === 'DIRETOR',
     };
+  }
+
+  /** O front chama depois de supabase.auth.updateUser({ password }). */
+  async senhaDefinida(auth: AuthContext) {
+    await this.usuariosStore.updateUser(auth.userId, {
+      deve_trocar_senha: false,
+    });
+    return this.me(auth);
   }
 
   /** Preferência da empresa. Qualquer usuário autenticado pode alterar. */
@@ -254,8 +276,8 @@ export class AuthService {
     return { diaInicioPeriodo: Number(row.dia_inicio_periodo) };
   }
 
+  /** Permissão (caixa:editar) checada na rota. */
   async informarSaldoCaixaInicial(auth: AuthContext, saldo: number) {
-    assertDiretoria(auth);
     if (!Number.isFinite(saldo)) {
       throw new BadRequestException('Informe o saldo de caixa');
     }
@@ -289,20 +311,50 @@ export class AuthService {
     };
   }
 
-  async changeEmail(userId: string, novoEmail: string, senhaAtual: string) {
-    const user = await this.usuariosStore.findById(userId);
-    if (!user || !verifyPassword(senhaAtual, user.senha_hash)) {
-      throw new UnauthorizedException('Senha atual incorreta');
+  private async sincronizarEmail(user: UsuarioAuthRow, email: string) {
+    try {
+      return await this.usuariosStore.updateUser(user.id_user, { email });
+    } catch (error) {
+      this.logger.warn(
+        `Não foi possível espelhar o e-mail novo de ${user.id_user}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return user;
     }
+  }
 
-    const email = novoEmail.trim().toLowerCase();
-    const conflito = await this.usuariosStore.findByEmail(email);
-    if (conflito && conflito.id_user !== userId) {
-      throw new BadRequestException('Este e-mail já está em uso');
+  /**
+   * O teste de 14 dias começa quando o Diretor entra pela primeira vez (o
+   * cadastro pode ficar dias esperando a confirmação do e-mail). Vale para
+   * empresa em teste em que ninguém nunca entrou.
+   */
+  private async iniciarTrialNoPrimeiroAcesso(user: UsuarioAuthRow) {
+    if (user.cargo !== 'DIRETOR' || this.trialConferido.has(user.id_empresa)) {
+      return;
     }
-
-    const updated = await this.usuariosStore.updateUser(userId, { email });
-    return this.issueTokenForUser(updated);
+    const inicio = new Date();
+    await this.db.query(
+      `
+      UPDATE ${this.db.table('dim_empresa')} e
+      SET trial_inicio = @inicio,
+          trial_fim = @fim,
+          alterado_em = now()
+      WHERE e.id_empresa = @empresaId
+        AND e.status_assinatura = 'trial'
+        AND NOT EXISTS (
+          SELECT 1 FROM ${this.db.table('dim_usuario')} u
+          WHERE u.id_empresa = e.id_empresa
+            AND u.ultimo_login IS NOT NULL
+        )
+    `,
+      {
+        empresaId: user.id_empresa,
+        inicio: inicio.toISOString(),
+        fim: trialFimFrom(inicio).toISOString(),
+      },
+    );
+    this.trialConferido.add(user.id_empresa);
   }
 
   private async refreshEmpresaStatus(user: UsuarioAuthRow) {
@@ -310,7 +362,7 @@ export class AuthService {
     await this.usuariosStore.expireTrialIfNeeded(user.id_empresa);
   }
 
-  /** Login/sessão: suspensa/cancelada bloqueiam; inativa autentica (modal no FE). */
+  /** Sessão: suspensa/cancelada bloqueiam; inativa autentica (modal no FE). */
   private async assertPodeAutenticar(user: UsuarioAuthRow) {
     if (user.cargo === 'PLATFORM') return;
     const status = await this.usuariosStore.getEmpresaStatus(user.id_empresa);
@@ -329,22 +381,14 @@ export class AuthService {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '')
       .slice(0, 40);
-    const slug = base ? `empresa-${base}` : `empresa-${randomUUID().slice(0, 8)}`;
+    const slug = base
+      ? `empresa-${base}`
+      : `empresa-${randomUUID().slice(0, 8)}`;
     const existente = await this.db.query<{ id_empresa: string }>(
       `SELECT id_empresa FROM ${this.db.table('dim_empresa')} WHERE id_empresa = @id LIMIT 1`,
       { id: slug },
     );
     return existente.length > 0 ? `${slug}-${randomUUID().slice(0, 8)}` : slug;
-  }
-
-  private isTokenStale(
-    payload: JwtPayload,
-    alteradoEm: string | null,
-  ): boolean {
-    if (!alteradoEm || payload.iat == null) return false;
-    const alteradoMs = new Date(alteradoEm).getTime();
-    if (Number.isNaN(alteradoMs)) return false;
-    return payload.iat * 1000 + 5000 < alteradoMs;
   }
 
   private toAuthContext(user: UsuarioAuthRow): AuthContext {
@@ -355,60 +399,6 @@ export class AuthService {
       nomeCompleto: user.nome_completo,
       cargo: user.cargo,
       dataNascimento: user.data_nascimento,
-    };
-  }
-
-  private toPayload(user: UsuarioAuthRow): JwtPayload {
-    return {
-      sub: user.id_user,
-      email: user.email,
-      empresaId: user.id_empresa,
-      nome: user.nome_completo,
-      cargo: user.cargo,
-      dataNascimento: user.data_nascimento,
-    };
-  }
-
-  private toUsuario(
-    payload: JwtPayload,
-    ultimoLogin: string | null,
-    plano: string | null,
-    deveTrocarSenha = false,
-    assinatura?: {
-      statusAssinatura: string;
-      trialInicio: string | null;
-      trialFim: string | null;
-      nomeFantasia: string;
-      diaInicioPeriodo: number;
-      analiseInicio: string | null;
-      saldoCaixaInicial: number | null;
-    } | null,
-  ) {
-    const status = assinatura?.statusAssinatura ?? 'ativa';
-    const trialFim = assinatura?.trialFim ?? null;
-    return {
-      id: payload.sub,
-      idUser: payload.sub,
-      email: payload.email,
-      nome: payload.nome,
-      nomeCompleto: payload.nome,
-      empresaId: payload.empresaId,
-      cargo: payload.cargo,
-      dataNascimento: payload.dataNascimento ?? null,
-      ultimoLogin,
-      plano: plano ?? 'BASIC',
-      deveTrocarSenha:
-        payload.cargo === 'PLATFORM' ? false : Boolean(deveTrocarSenha),
-      statusAssinatura: status,
-      empresaNome: assinatura?.nomeFantasia ?? null,
-      trialInicio: assinatura?.trialInicio ?? null,
-      trialFim,
-      trialDiasRestantes:
-        status === 'trial' ? diasRestantesTrial(trialFim) : null,
-      empresaBloqueada: empresaBloqueada(status),
-      diaInicioPeriodo: assinatura?.diaInicioPeriodo ?? 1,
-      analiseInicio: assinatura?.analiseInicio ?? null,
-      saldoCaixaInicial: assinatura?.saldoCaixaInicial ?? null,
     };
   }
 }

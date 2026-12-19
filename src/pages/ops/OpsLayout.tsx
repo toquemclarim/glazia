@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion'
 import { Building2, LogOut, Moon, Sun } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -16,56 +15,52 @@ export function OpsLayout({ children }: { children: ReactNode }) {
       <aside className="ops-rail">
         <div className="ops-rail-brand">
           <BrandLogo variant="full" size="ops" />
-          <span>Platform Ops</span>
+          <span className="env-badge">Platform</span>
         </div>
 
-        <nav className="ops-rail-nav">
-          <button type="button" className="ops-rail-item active">
-            <Building2 size={18} />
+        <nav className="ops-rail-nav" aria-label="Ops">
+          <span className="ops-rail-group">Operação</span>
+          <button type="button" className="ops-rail-item active" aria-current="page">
+            <Building2 size={16} />
             Empresas
           </button>
         </nav>
 
         <div className="ops-rail-foot">
           <div className="ops-rail-user">
-            <div className="ops-rail-avatar">
-              {usuario?.nome?.charAt(0) ?? 'O'}
+            <div className="ops-rail-avatar" aria-hidden="true">
+              {usuario?.nome?.charAt(0).toUpperCase() ?? 'O'}
             </div>
-            <div>
+            <div className="ops-rail-user-text">
               <strong>{usuario?.nome}</strong>
-              <span>PLATFORM</span>
+              <span>Platform</span>
             </div>
+            <button
+              type="button"
+              className="btn-icon sm quiet"
+              onClick={toggle}
+              aria-label="Alternar tema"
+              title="Alternar tema"
+            >
+              {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+            <button
+              type="button"
+              className="btn-icon sm quiet"
+              onClick={() => {
+                logout()
+                navigate('/ops/login')
+              }}
+              aria-label="Sair"
+              title="Sair"
+            >
+              <LogOut size={16} />
+            </button>
           </div>
-          <button
-            type="button"
-            className="btn-icon"
-            onClick={toggle}
-            aria-label="Alternar tema"
-          >
-            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
-          <button
-            type="button"
-            className="ops-rail-item"
-            onClick={() => {
-              logout()
-              navigate('/ops/login')
-            }}
-          >
-            <LogOut size={16} />
-            Sair
-          </button>
         </div>
       </aside>
 
-      <motion.main
-        className="ops-main"
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-      >
-        {children}
-      </motion.main>
+      <main className="ops-main">{children}</main>
     </div>
   )
 }

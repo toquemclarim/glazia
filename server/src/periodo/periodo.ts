@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import type { DatabaseService } from '../database/database.service';
 
 /** Janela [mesInicio, mesFim) do mês comercial. `fim` é o último dia incluído. */
@@ -55,7 +56,10 @@ export function periodoDoMes(mes: string, diaInicio = 1): PeriodoMes {
 }
 
 /** Período comercial que contém `agora` (UTC, como o restante da análise). */
-export function mesAtualComercial(diaInicio: number, agora = new Date()): string {
+export function mesAtualComercial(
+  diaInicio: number,
+  agora = new Date(),
+): string {
   const dia = normalizarDiaInicio(diaInicio);
   const ano = agora.getUTCFullYear();
   const mes = agora.getUTCMonth();
@@ -91,6 +95,78 @@ export function nextMonth(mes: string): string {
   const date = new Date(Date.UTC(year, month - 1, 1));
   date.setUTCMonth(date.getUTCMonth() + 1);
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+export function previousMonth(mes: string): string {
+  const [year, month] = mes.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, 1));
+  date.setUTCMonth(date.getUTCMonth() - 1);
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+/** YYYY-MM-DD de hoje em America/Sao_Paulo. */
+export function hojeBrasil(agora = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(agora);
+}
+
+/** Meio-dia UTC do dia: para usar um YYYY-MM-DD onde se espera um instante. */
+export function instanteDoDia(ymd: string): Date {
+  const [year, month, day] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day, 12));
+}
+
+/**
+ * Data em que o dinheiro entrou ou saiu. Vazia = hoje.
+ * Não pode ser futura nem anterior ao início da análise (o caixa começa ali).
+ */
+export function validarDataPagamento(
+  data: string | null | undefined,
+  hoje: string,
+  analiseInicio: string | null,
+): string {
+  const valor = data?.trim();
+  if (!valor) return hoje;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(valor) || isNaN(Date.parse(valor))) {
+    throw new BadRequestException('Data de pagamento inválida');
+  }
+  if (valor > hoje) {
+    throw new BadRequestException('A data de pagamento não pode ser futura');
+  }
+  if (analiseInicio && valor < analiseInicio) {
+    throw new BadRequestException(
+      'A data de pagamento é anterior ao início dos registros desta empresa',
+    );
+  }
+  return valor;
+}
+
+/** Quantos períodos antes do atual o assistente oferece como início. */
+export const PERIODOS_ANTERIORES_INICIO = 3;
+
+export type InicioAnalise = { tipo: 'hoje' } | { tipo: 'periodo'; mes: string };
+
+/**
+ * Data de início da análise escolhida no assistente: hoje, ou o primeiro dia
+ * do período atual ou de um dos 3 anteriores. Fora disso, null.
+ */
+export function resolverInicioAnalise(
+  diaInicio: number,
+  inicio: InicioAnalise,
+  hoje: string,
+): string | null {
+  if (inicio.tipo === 'hoje') return hoje;
+  if (!/^\d{4}-\d{2}$/.test(inicio.mes)) return null;
+  let mes = mesAtualComercial(diaInicio, instanteDoDia(hoje));
+  for (let i = 0; i <= PERIODOS_ANTERIORES_INICIO; i++) {
+    if (mes === inicio.mes) return periodoDoMes(mes, diaInicio).mesInicio;
+    mes = previousMonth(mes);
+  }
+  return null;
 }
 
 export type RecorteAnalise = {
@@ -137,8 +213,12 @@ export function sqlDataVisivel(coluna: string): string {
 /**
  * Parcela some se o vencimento é anterior ao corte ou se a venda ligada é anterior,
  * mesmo com pagamento clicado depois.
+ * A saída de um custo variável segue a mesma regra do custo na DRE
+ * (sqlCustoVisivel): custo ligado a venda anterior ao corte some dos dois.
  */
 export function sqlFluxoVisivel(alias: string, vendas: string): string {
+  const schema = vendas.slice(0, vendas.lastIndexOf('.'));
+  const custos = `${schema}.fato_custos_operacionais`;
   return `(
     @analiseInicio::date IS NULL
     OR (
@@ -151,6 +231,16 @@ export function sqlFluxoVisivel(alias: string, vendas: string): string {
           WHERE v_corte.id_venda = ${alias}.id_venda
             AND v_corte.id_empresa = ${alias}.id_empresa
             AND v_corte.data_venda >= @analiseInicio::date
+        )
+      )
+      AND (
+        ${alias}.id_custo_operacional IS NULL
+        OR EXISTS (
+          SELECT 1
+          FROM ${custos} c_corte
+          WHERE c_corte.id_custo = ${alias}.id_custo_operacional
+            AND c_corte.id_empresa = ${alias}.id_empresa
+            AND ${sqlCustoVisivel('c_corte', vendas)}
         )
       )
     )

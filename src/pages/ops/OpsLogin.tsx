@@ -1,14 +1,18 @@
-import { motion } from 'framer-motion'
-import { ArrowRight, Moon, Sun } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { BrandLogo } from '../../components/BrandLogo'
+import { AuthShell } from '../../components/AuthShell'
+import { GlaziaSpinner } from '../../components/ui/GlaziaSpinner'
 import { useApp } from '../../context/AppContext'
-import { useTheme } from '../../context/ThemeContext'
+
+const DESTAQUES_OPS = [
+  'Provisionar empresas, planos e acessos',
+  'Assinaturas: trial, ativa, suspensa',
+  'Suporte aos clientes, empresa por empresa',
+] as const
 
 export function OpsLogin() {
-  const { login, error: authError, loading, usuario, bootstrapping } = useApp()
-  const { theme, toggle } = useTheme()
+  const { login, logout, loading, usuario, bootstrapping } = useApp()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
@@ -25,9 +29,13 @@ export function OpsLogin() {
       setErro('Informe e-mail e senha.')
       return
     }
-    const user = await login(email.trim(), senha)
-    if (!user) return
-    if (user.cargo !== 'PLATFORM') {
+    const res = await login(email.trim(), senha)
+    if (!res.ok) {
+      setErro(res.mensagem)
+      return
+    }
+    if (res.usuario.cargo !== 'PLATFORM') {
+      logout()
       setErro('Este acesso não é do painel Ops. Use o login do cliente.')
       return
     }
@@ -35,82 +43,69 @@ export function OpsLogin() {
   }
 
   return (
-    <div className="ops-login">
-      <button
-        type="button"
-        className="btn-icon ops-login-theme"
-        onClick={toggle}
-        aria-label="Alternar tema"
-      >
-        {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-      </button>
-
-      <motion.div
-        className="ops-login-panel"
-        initial={{ opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-      >
-        <BrandLogo variant="full" size="auth" />
-        <p className="ops-kicker" style={{ marginTop: '1rem' }}>
-          Platform
-        </p>
-        <h1 className="ops-display">Ops Console</h1>
-        <p className="ops-login-sub">
+    <AuthShell
+      badge={<span className="env-badge">Platform</span>}
+      title="Console interno da plataforma Glazia"
+      highlights={DESTAQUES_OPS}
+    >
+      <div className="login-subhead">
+        <h1>Ops Console</h1>
+        <p>
           Console interno para provisionar empresas, planos e acesso dos
           clientes Glazia.
         </p>
-
-        <form className="ops-login-form" onSubmit={(e) => void onSubmit(e)}>
-          <div className="field">
-            <label htmlFor="ops-email">E-mail Ops</label>
-            <input
-              id="ops-email"
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="ops@glazia.com.br"
-              required
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="ops-senha">Senha</label>
-            <input
-              id="ops-senha"
-              type="password"
-              autoComplete="current-password"
-              value={senha}
-              onChange={(e) => setSenha(e.target.value)}
-              required
-            />
-          </div>
-          {(erro || authError) && (
-            <p className="lanc-error">{erro || authError}</p>
-          )}
-          <button
-            type="submit"
-            className="btn btn-accent ops-login-cta"
-            disabled={loading}
-          >
-            {loading ? 'Entrando…' : 'Entrar no Ops'}
-            <ArrowRight size={18} />
-          </button>
-        </form>
-
-        <Link to="/login" className="ops-login-back">
-          ← Voltar ao app do cliente
-        </Link>
-      </motion.div>
-
-      <div className="ops-login-aside" aria-hidden>
-        <motion.div
-          className="ops-login-orb"
-          animate={{ y: [0, -10, 0] }}
-          transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
-        />
-        <p>Multi-tenant · assinaturas · suporte</p>
       </div>
-    </div>
+
+      <form className="login-form" onSubmit={(e) => void onSubmit(e)}>
+        <div className="field">
+          <label htmlFor="ops-email">E-mail Ops</label>
+          <input
+            id="ops-email"
+            type="email"
+            autoComplete="username"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="ops@glazia.com.br"
+            required
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="ops-senha">Senha</label>
+          <input
+            id="ops-senha"
+            type="password"
+            autoComplete="current-password"
+            value={senha}
+            onChange={(e) => setSenha(e.target.value)}
+            required
+          />
+        </div>
+        {erro && (
+          <p role="alert" className="field-error">
+            {erro}
+          </p>
+        )}
+        <button
+          type="submit"
+          className="btn btn-primary btn-lg btn-block"
+          disabled={loading}
+          aria-busy={loading || undefined}
+        >
+          {loading ? (
+            <>
+              <GlaziaSpinner size={16} /> Entrando…
+            </>
+          ) : (
+            <>
+              Entrar no Ops <ArrowRight size={18} />
+            </>
+          )}
+        </button>
+      </form>
+
+      <p className="login-hint">
+        <Link to="/login">← Voltar ao app do cliente</Link>
+      </p>
+    </AuthShell>
   )
 }

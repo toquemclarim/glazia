@@ -5,7 +5,6 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../auth/auth-context';
-import { assertAnalista, assertConsultaVendas, assertOperador } from '../auth/roles';
 import { DatabaseService, type Queryable } from '../database/database.service';
 import {
   carregarDiaInicioPeriodo,
@@ -96,6 +95,14 @@ function statusAberto(status: string | null | undefined): boolean {
   return STATUS_ABERTO.has((status ?? '').toUpperCase());
 }
 
+/** Conta das saídas de caixa dos custos variáveis (migration 0024). */
+const PLANO_CUSTO_VARIAVEL = 'pc_custo_variavel';
+
+function descricaoSaidaCusto(descricao: string | null | undefined): string {
+  const texto = descricao?.trim();
+  return texto ? `Custo variável — ${texto}` : 'Custo variável';
+}
+
 function novoIdFluxo(): string {
   return `flx_${randomUUID().replace(/-/g, '')}`;
 }
@@ -117,12 +124,7 @@ export class LancamentosService {
     }
   }
 
-  private assertOperador(auth: AuthContext) {
-    assertOperador(auth);
-  }
-
   async listarVendas(auth: AuthContext, query: ListarVendasQueryDto) {
-    assertConsultaVendas(auth);
     const recorte = await this.recorte(auth.empresaId);
     const vendas = this.db.table('fato_venda');
     const itens = this.db.table('fato_venda_item');
@@ -243,10 +245,8 @@ export class LancamentosService {
   }
 
   async calendarioVendas(auth: AuthContext, query: CalendarioVendasQueryDto) {
-    assertAnalista(auth);
     const recorte = await this.recorte(auth.empresaId);
-    const mes =
-      query.mes?.trim() || new Date().toISOString().slice(0, 7);
+    const mes = query.mes?.trim() || new Date().toISOString().slice(0, 7);
     const vendas = this.db.table('fato_venda');
     const rows = await this.db.query<{
       data_venda: string;
@@ -280,8 +280,6 @@ export class LancamentosService {
   }
 
   async criarVenda(auth: AuthContext, dto: CriarVendaDto) {
-    this.assertOperador(auth);
-
     const idVenda = `vnd_${randomUUID().replace(/-/g, '')}`;
     const dataVenda = dto.dataVenda ?? todayIsoDate();
     await this.assertDataNoRecorte(auth.empresaId, dataVenda);
@@ -457,6 +455,7 @@ export class LancamentosService {
       );
       if (custoRows.length) {
         await tx.insert(this.db.table('fato_custos_operacionais'), custoRows);
+        await this.inserirSaidasDeCustos(tx, auth, custoRows, agora);
       }
       if (fluxoRows.length) {
         await tx.insert(this.db.table('fato_fluxo_caixa'), fluxoRows);
@@ -477,7 +476,6 @@ export class LancamentosService {
   }
 
   async obterVenda(auth: AuthContext, idVenda: string) {
-    assertConsultaVendas(auth);
     const vendas = this.db.table('fato_venda');
     const itens = this.db.table('fato_venda_item');
     const custos = this.db.table('fato_custos_operacionais');
@@ -517,7 +515,9 @@ export class LancamentosService {
       throw new NotFoundException('Venda não encontrada');
     }
     const recorte = await this.recorte(auth.empresaId);
-    if (!dataVisivel(this.asDateString(venda.data_venda), recorte.analiseInicio)) {
+    if (
+      !dataVisivel(this.asDateString(venda.data_venda), recorte.analiseInicio)
+    ) {
       throw new NotFoundException('Venda não encontrada');
     }
 
@@ -791,8 +791,6 @@ export class LancamentosService {
     idVenda: string,
     dto: AtualizarVendaDto,
   ) {
-    this.assertOperador(auth);
-
     const atual = await this.obterVenda(auth, idVenda);
     const dataVenda = dto.dataVenda ?? atual.dataVenda ?? todayIsoDate();
     await this.assertDataNoRecorte(auth.empresaId, dataVenda);
@@ -899,6 +897,7 @@ export class LancamentosService {
       );
 
       // Custos de item e os próprios itens são recriados; custos avulsos da venda ficam.
+      // A saída de caixa de cada custo apagado cai junto (FK ON DELETE CASCADE).
       await tx.query(
         `
         DELETE FROM ${custos}
@@ -945,6 +944,7 @@ export class LancamentosService {
       );
       if (custoRows.length) {
         await tx.insert(custos, custoRows);
+        await this.inserirSaidasDeCustos(tx, auth, custoRows, agora);
       }
 
       const parcelas = await tx.query<{
@@ -965,9 +965,7 @@ export class LancamentosService {
       const recebidas = parcelas.filter((p) =>
         statusRecebido(p.status_financeiro),
       );
-      const abertas = parcelas.filter((p) =>
-        statusAberto(p.status_financeiro),
-      );
+      const abertas = parcelas.filter((p) => statusAberto(p.status_financeiro));
       const jaRecebidoValor = roundMoney(
         recebidas.reduce(
           (s, p) => s + Number(p.valor_realizado ?? p.valor_previsto ?? 0),
@@ -995,7 +993,13 @@ export class LancamentosService {
         WHERE id_empresa = @empresaId AND id_venda = @idVenda
           AND UPPER(COALESCE(status_financeiro, '')) IN ('RECEBIDO', 'REALIZADO', 'PAGO')
       `,
-        { empresaId: auth.empresaId, idVenda, dataVenda, userId: auth.userId, agora },
+        {
+          empresaId: auth.empresaId,
+          idVenda,
+          dataVenda,
+          userId: auth.userId,
+          agora,
+        },
       );
 
       if (restante <= 0) {
@@ -1086,8 +1090,6 @@ export class LancamentosService {
   }
 
   async excluirVenda(auth: AuthContext, idVenda: string) {
-    this.assertOperador(auth);
-
     const existe = await this.vendaExiste(auth.empresaId, idVenda);
     if (!existe) {
       throw new NotFoundException('Venda não encontrada para esta empresa');
@@ -1157,7 +1159,6 @@ export class LancamentosService {
   }
 
   async criarCusto(auth: AuthContext, dto: CriarCustoDto) {
-    this.assertOperador(auth);
     const dataCusto = dto.dataCusto ?? todayIsoDate();
     if (!dto.associadoAVenda) {
       await this.assertDataNoRecorte(auth.empresaId, dataCusto);
@@ -1214,6 +1215,7 @@ export class LancamentosService {
     await this.db.transaction(async (tx) => {
       await this.ensureProdutoDeCusto(tx, auth.empresaId, dto.idCustoCatalogo);
       await tx.insert(this.db.table('fato_custos_operacionais'), [row]);
+      await this.inserirSaidasDeCustos(tx, auth, [row], agora);
     });
 
     return {
@@ -1230,7 +1232,6 @@ export class LancamentosService {
     auth: AuthContext,
     query: ListarCustosEstoqueQueryDto,
   ) {
-    this.assertOperador(auth);
     const recorte = await this.recorte(auth.empresaId);
     const custos = this.db.table('fato_custos_operacionais');
     const vendas = this.db.table('fato_venda');
@@ -1255,8 +1256,7 @@ export class LancamentosService {
     if (vinculo === 'estoque') {
       vinculoSql = 'AND c.id_venda IS NULL AND c.id_venda_item IS NULL';
     } else if (vinculo === 'venda') {
-      vinculoSql =
-        'AND c.id_venda IS NOT NULL AND c.id_venda_item IS NULL';
+      vinculoSql = 'AND c.id_venda IS NOT NULL AND c.id_venda_item IS NULL';
     }
 
     let searchSql = '';
@@ -1322,7 +1322,6 @@ export class LancamentosService {
   }
 
   async obterCustoEstoque(auth: AuthContext, idCusto: string) {
-    this.assertOperador(auth);
     const row = await this.buscarCustoEstoqueOuFalhar(auth.empresaId, idCusto);
     await this.assertCustoVisivel(auth.empresaId, row);
     this.assertCustoAvulso(row);
@@ -1334,7 +1333,6 @@ export class LancamentosService {
     idCusto: string,
     dto: AtualizarCustoEstoqueDto,
   ) {
-    this.assertOperador(auth);
     const row = await this.buscarCustoEstoqueOuFalhar(auth.empresaId, idCusto);
     await this.assertCustoVisivel(auth.empresaId, row);
     this.assertCustoAvulso(row);
@@ -1365,21 +1363,64 @@ export class LancamentosService {
 
     const agora = new Date().toISOString();
     const custos = this.db.table('fato_custos_operacionais');
-    await this.db.update(
-      custos,
-      {
-        quantidade,
-        valor_unitario: valorUnitario,
-        valor_total_custo: valorTotal,
-        observacao,
-        ...(dataCusto
-          ? { data_emissao_nf: dataCusto, data_ocorrencia: dataCusto }
-          : {}),
-        id_usuario_alteracao: auth.userId,
-        alterado_em: agora,
-      },
-      { id_custo: idCusto, id_empresa: auth.empresaId },
-    );
+    await this.db.transaction(async (tx) => {
+      await tx.update(
+        custos,
+        {
+          quantidade,
+          valor_unitario: valorUnitario,
+          valor_total_custo: valorTotal,
+          observacao,
+          ...(dataCusto
+            ? { data_emissao_nf: dataCusto, data_ocorrencia: dataCusto }
+            : {}),
+          id_usuario_alteracao: auth.userId,
+          alterado_em: agora,
+        },
+        { id_custo: idCusto, id_empresa: auth.empresaId },
+      );
+      const dataSaida = dataCusto ?? this.asDateString(row.data_emissao_nf);
+      const alteradas = await tx.query<{ id_transacao: string }>(
+        `
+        UPDATE ${this.db.table('fato_fluxo_caixa')}
+        SET valor_previsto = @valor,
+            valor_realizado = @valor,
+            data_vencimento = @data,
+            data_pagamento = @data,
+            data_competencia = @data,
+            descricao = @descricao,
+            id_usuario_alteracao = @userId,
+            alterado_em = now()
+        WHERE id_empresa = @empresaId
+          AND id_custo_operacional = @idCusto
+          AND UPPER(status_financeiro) <> 'CANCELADO'
+        RETURNING id_transacao
+      `,
+        {
+          valor: valorTotal,
+          data: dataSaida,
+          descricao: descricaoSaidaCusto(descricao),
+          userId: auth.userId,
+          empresaId: auth.empresaId,
+          idCusto,
+        },
+      );
+      if (!alteradas.length) {
+        await this.inserirSaidasDeCustos(
+          tx,
+          auth,
+          [
+            {
+              id_custo: idCusto,
+              valor_total_custo: valorTotal,
+              data_emissao_nf: dataSaida,
+              observacao,
+            },
+          ],
+          agora,
+        );
+      }
+    });
 
     return {
       idCusto,
@@ -1393,12 +1434,12 @@ export class LancamentosService {
   }
 
   async excluirCustoEstoque(auth: AuthContext, idCusto: string) {
-    this.assertOperador(auth);
     const row = await this.buscarCustoEstoqueOuFalhar(auth.empresaId, idCusto);
     await this.assertCustoVisivel(auth.empresaId, row);
     this.assertCustoAvulso(row);
 
     const custos = this.db.table('fato_custos_operacionais');
+    // A saída de caixa do custo cai junto (FK ON DELETE CASCADE).
     await this.db.remove(custos, {
       id_custo: idCusto,
       id_empresa: auth.empresaId,
@@ -1866,6 +1907,59 @@ export class LancamentosService {
       { idConta, empresaId, tipoConta, categoria, subcategoria },
     );
     return idConta;
+  }
+
+  /**
+   * Cada custo variável sai do caixa na própria data, já pago.
+   * Sem id_venda de propósito: as somas de recebimento da venda leem o fluxo
+   * por id_venda e não podem misturar saídas.
+   */
+  private async inserirSaidasDeCustos(
+    tx: Queryable,
+    auth: AuthContext,
+    custos: Record<string, unknown>[],
+    agora: string,
+  ) {
+    if (!custos.length) return;
+    await this.ensurePlanoContas(
+      tx,
+      auth.empresaId,
+      PLANO_CUSTO_VARIAVEL,
+      'CUSTO VARIAVEL',
+      'Custos variáveis',
+      'Material, compras e serviços',
+    );
+    const rows = custos.map((c) => {
+      const data = String(c.data_emissao_nf).slice(0, 10);
+      const valor = Number(c.valor_total_custo);
+      const { descricao } = parseObservacaoCusto(
+        (c.observacao as string | null) ?? null,
+      );
+      return {
+        id_transacao: novoIdFluxo(),
+        id_empresa: auth.empresaId,
+        tipo_movimentacao: 'SAIDA',
+        id_plano_contas: PLANO_CUSTO_VARIAVEL,
+        id_projeto: null,
+        data_vencimento: data,
+        data_pagamento: data,
+        valor_previsto: valor,
+        valor_realizado: valor,
+        metodo_pagamento: null,
+        status_financeiro: 'PAGO',
+        data_competencia: data,
+        id_despesa_fixa: null,
+        id_venda: null,
+        id_custo_operacional: c.id_custo,
+        descricao: descricaoSaidaCusto(descricao),
+        id_usuario_criacao: auth.userId,
+        criado_em: agora,
+        id_usuario_alteracao: null,
+        alterado_em: null,
+        origem: 'CUSTO_VARIAVEL',
+      };
+    });
+    await tx.insert(this.db.table('fato_fluxo_caixa'), rows);
   }
 
   private linhaFluxoVenda(opts: {

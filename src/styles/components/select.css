@@ -1,0 +1,107 @@
+/* ==========================================================================
+   SearchableSelect (combobox com busca) e ações de exportação.
+   O input herda o controle base de field.css; aqui só o que é próprio.
+   ========================================================================== */
+
+.search-select {
+  position: relative;
+  min-width: 0;
+}
+
+.search-select > input[type='text'] {
+  padding-right: 2.25rem;
+  text-overflow: ellipsis;
+}
+
+.search-select.open > input[type='text'] {
+  border-color: var(--accent-c);
+  box-shadow: 0 0 0 3px var(--accent-soft-c);
+}
+
+.search-select.disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.search-select-caret {
+  position: absolute;
+  right: var(--sp-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+/* Input oculto que só carrega o "required" para a validação nativa. */
+.search-select .search-select-required {
+  position: absolute;
+  bottom: 0;
+  left: var(--sp-3);
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.search-select-list {
+  position: absolute;
+  z-index: var(--z-dropdown);
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  max-height: 264px;
+  padding: var(--sp-1);
+  overflow-y: auto;
+  background: var(--surface-raised);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-md);
+  box-shadow: var(--elev-2);
+  animation: ui-pop var(--dur-1) var(--ease-out);
+}
+
+.search-select-empty {
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+}
+
+.search-select-option {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-13);
+  text-align: left;
+  color: var(--text-default);
+}
+
+.search-select-option:hover,
+.search-select-option.active {
+  background: var(--state-hover);
+  color: var(--text-strong);
+}
+
+.search-select-option.selected {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* —— Exportação (Excel/PDF) ———————————————————————————————————————— */
+.export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.export-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: 20px;
+  font-size: var(--fs-12);
+  color: var(--text-faint);
+}

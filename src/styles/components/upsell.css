@@ -1,0 +1,168 @@
+/* ==========================================================================
+   Modais de conta e plano — upgrade (upsell) e empresa inativa.
+   Ficam acima do tour e do chat: bloqueiam o uso até uma decisão.
+   ========================================================================== */
+
+.upsell-backdrop,
+.inactive-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-tour) + 10);
+  display: grid;
+  place-items: center;
+  padding: max(var(--sp-4), env(safe-area-inset-top)) var(--sp-4)
+    max(var(--sp-4), env(safe-area-inset-bottom));
+  background: var(--scrim);
+  overflow-y: auto;
+  animation: ui-fade var(--dur-2) var(--ease-out);
+}
+
+.inactive-backdrop {
+  z-index: calc(var(--z-tour) + 20);
+}
+
+.upsell-modal,
+.inactive-modal {
+  position: relative;
+  width: min(460px, 100%);
+  max-height: min(92dvh, 820px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--sp-6);
+  background: var(--overlay-bg-strong);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-lg);
+  box-shadow: var(--elev-3), var(--overlay-edge);
+  animation: ui-pop var(--dur-2) var(--ease-out);
+}
+
+.inactive-modal {
+  display: grid;
+  gap: var(--sp-3);
+  width: min(520px, 100%);
+}
+
+.upsell-close {
+  position: absolute;
+  top: var(--sp-3);
+  right: var(--sp-3);
+  z-index: 2;
+}
+
+.upsell-kicker,
+.inactive-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-2);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.inactive-kicker {
+  margin-bottom: 0;
+}
+
+.upsell-modal h2,
+.inactive-modal h2 {
+  padding-right: var(--sp-8);
+  font-size: var(--fs-24);
+  line-height: var(--lh-tight);
+}
+
+.upsell-sub,
+.inactive-modal p {
+  font-size: var(--fs-14);
+  line-height: var(--lh-base);
+  color: var(--text-muted-c);
+}
+
+.upsell-sub {
+  margin: var(--sp-2) 0 var(--sp-4);
+}
+
+.upsell-plans {
+  display: grid;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
+}
+
+.upsell-plan-card {
+  position: relative;
+  padding: var(--sp-4);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-md);
+  background: var(--surface-base);
+}
+
+.upsell-plan-card.is-highlight {
+  border-color: var(--accent);
+  background: var(--state-selected);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.upsell-plan-badge {
+  display: inline-block;
+  margin-bottom: var(--sp-1);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.upsell-plan-tag {
+  margin-bottom: var(--sp-3);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  line-height: var(--lh-snug);
+}
+
+.upsell-plan-card ul {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.upsell-plan-card li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  font-size: var(--fs-13);
+  line-height: var(--lh-snug);
+}
+
+.upsell-plan-card li svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+.upsell-cta,
+.inactive-cta {
+  width: 100%;
+  text-decoration: none;
+}
+
+.inactive-cta {
+  margin-top: var(--sp-2);
+}
+
+.upsell-wa-hint {
+  margin-top: var(--sp-3);
+  text-align: center;
+  font-size: var(--fs-12);
+  line-height: var(--lh-snug);
+  color: var(--text-faint);
+}
+
+@media (max-width: 420px) {
+  .upsell-modal,
+  .inactive-modal {
+    padding: var(--sp-5) var(--sp-4);
+  }
+}

@@ -93,14 +93,14 @@ try {
               AND NOT k.relrowsecurity) AS tabelas_sem_rls
       `);
       console.log('\nConferência:');
-      console.log(`  tabelas/views analytics ...... ${c.analytics} (esperado 20)`);
+      console.log(`  tabelas/views analytics ...... ${c.analytics} (esperado 21)`);
       console.log(`  tabelas/views dt_catalogo .... ${c.dt_catalogo} (esperado 16)`);
       console.log(`  produtos no catálogo ......... ${c.produtos} (esperado 5461)`);
       console.log(`  insumos no catálogo .......... ${c.custos} (esperado 5868)`);
       console.log(`  contas padrão ................ ${c.plano_contas} (esperado 13)`);
       console.log(`  tabelas sem RLS .............. ${c.tabelas_sem_rls} (esperado 0)`);
       const ok =
-        c.analytics === 20 && c.dt_catalogo === 16 && c.produtos === 5461 &&
+        c.analytics === 21 && c.dt_catalogo === 16 && c.produtos === 5461 &&
         c.custos === 5868 && c.plano_contas === 13 && c.tabelas_sem_rls === 0;
       console.log(ok ? '\nBanco recriado.' : '\nATENÇÃO: algum número diferiu do esperado.');
       if (!ok) process.exitCode = 1;

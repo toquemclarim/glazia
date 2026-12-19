@@ -1,12 +1,4 @@
-import {
-  Loader2,
-  Pencil,
-  Plus,
-  Search,
-  UserCheck,
-  UserRound,
-  UserX,
-} from 'lucide-react'
+import { Pencil, Plus, Search, UserCheck, UserX } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { ClienteFormModal } from '../components/ClienteFormModal'
 import {
@@ -15,6 +7,11 @@ import {
   reativarCliente,
 } from '../services/api'
 import type { Cliente } from '../types'
+import { EmptyState } from '../components/ui/EmptyState'
+import { GlaziaSpinner } from '../components/ui/GlaziaSpinner'
+import { PageHeader } from '../components/ui/PageHeader'
+import { StatusBadge } from '../components/ui/StatusBadge'
+import { useToast } from '../components/ui/toast-context'
 
 type StatusFiltro = 'ativos' | 'inativos' | 'todos'
 
@@ -35,7 +32,7 @@ export function Clientes() {
   const [status, setStatus] = useState<StatusFiltro>('ativos')
   const [loading, setLoading] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
-  const [ok, setOk] = useState<string | null>(null)
+  const toast = useToast()
   const [modalOpen, setModalOpen] = useState(false)
   const [editando, setEditando] = useState<Cliente | null>(null)
   const [confirmExcluir, setConfirmExcluir] = useState<Cliente | null>(null)
@@ -75,7 +72,7 @@ export function Clientes() {
     setErro(null)
     try {
       const res = await reativarCliente(c.id)
-      setOk(res.mensagem)
+      toast.success(res.mensagem)
       await carregar(q, status)
     } catch (cause) {
       setErro(
@@ -94,7 +91,7 @@ export function Clientes() {
     setErro(null)
     try {
       const res = await desativarCliente(confirmExcluir.id)
-      setOk(res.mensagem)
+      toast.success(res.mensagem)
       setConfirmExcluir(null)
       await carregar(q, status)
     } catch (cause) {
@@ -110,65 +107,54 @@ export function Clientes() {
 
   return (
     <div className="clientes-page">
-      <header className="df-intro fade-up">
-        <div>
-          <p className="section-title" style={{ marginBottom: '0.35rem' }}>
-            Base comercial
-          </p>
-          <h1>Clientes</h1>
-          <p>
-            Cadastro PF/PJ da empresa. Só o nome é obrigatório; complete os
-            demais dados quando precisar.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn btn-accent"
-          data-tour="clientes-novo"
-          onClick={() => {
-            setEditando(null)
-            setModalOpen(true)
-          }}
-        >
-          <Plus size={16} /> Novo cliente
-        </button>
-      </header>
+      <PageHeader
+        eyebrow="Base comercial"
+        title="Clientes"
+        description="Cadastro PF/PJ da empresa. Só o nome é obrigatório; complete os demais dados quando precisar."
+        actions={
+          <button
+            type="button"
+            className="btn btn-primary"
+            data-tour="clientes-novo"
+            onClick={() => {
+              setEditando(null)
+              setModalOpen(true)
+            }}
+          >
+            <Plus size={16} /> Novo cliente
+          </button>
+        }
+      />
 
-      {(erro || ok) && (
-        <div
-          className="glass"
-          style={{
-            padding: '0.85rem 1rem',
-            marginBottom: '1rem',
-            color: erro ? 'var(--danger)' : 'var(--success, #2d9f6f)',
-          }}
-        >
-          {erro || ok}
+      {erro && (
+        <div className="notice clientes-aviso" data-tone="neg" role="alert">
+          {erro}
         </div>
       )}
 
-      <div className="clientes-toolbar glass fade-up">
-        <div className="clientes-filtros" role="tablist" aria-label="Status">
+      <div className="toolbar boxed clientes-toolbar fade-up">
+        <div className="segmented clientes-filtros" role="tablist" aria-label="Status">
           {FILTROS.map((f) => (
             <button
               key={f.id}
               type="button"
               role="tab"
               aria-selected={status === f.id}
-              className={`clientes-filtro${status === f.id ? ' ativo' : ''}`}
+              className={status === f.id ? 'active' : undefined}
               onClick={() => setStatus(f.id)}
             >
               {f.label}
             </button>
           ))}
         </div>
-        <div className="field" style={{ flex: 1, margin: 0 }}>
+        <div className="toolbar-group clientes-busca">
           <label htmlFor="cli-busca" className="sr-only">
             Buscar
           </label>
-          <div className="clientes-search">
-            <Search size={16} />
+          <div className="field-affix clientes-search">
+            <Search size={16} className="affix" />
             <input
+              className="input"
               id="cli-busca"
               value={q}
               onChange={(e) => setQ(e.target.value)}
@@ -178,26 +164,27 @@ export function Clientes() {
               placeholder="Nome, matrícula, CPF/CNPJ ou e-mail"
             />
           </div>
+          <button type="button" className="btn btn-secondary" onClick={buscar}>
+            Buscar
+          </button>
         </div>
-        <button type="button" className="btn btn-ghost" onClick={buscar}>
-          Buscar
-        </button>
       </div>
 
       {loading ? (
-        <div className="glass" style={{ padding: '1.25rem' }}>
-          <Loader2 className="spin" size={18} /> Carregando…
+        <div className="glass loading-inline">
+          <GlaziaSpinner size={18} /> Carregando…
         </div>
       ) : itens.length === 0 ? (
-        <div className="glass clientes-empty fade-up">
-          <UserRound size={28} />
-          <p>
-            {status === 'inativos'
-              ? 'Nenhum cliente inativo.'
-              : status === 'ativos'
-                ? 'Nenhum cliente ativo cadastrado.'
-                : 'Nenhum cliente cadastrado ainda.'}
-          </p>
+        <div className="glass fade-up">
+          <EmptyState
+            title={
+              status === 'inativos'
+                ? 'Nenhum cliente inativo.'
+                : status === 'ativos'
+                  ? 'Nenhum cliente ativo cadastrado.'
+                  : 'Nenhum cliente cadastrado ainda.'
+            }
+          />
         </div>
       ) : (
         <div className="table-wrap glass fade-up">
@@ -210,44 +197,32 @@ export function Clientes() {
                 <th>Contato</th>
                 <th>Cidade</th>
                 <th>Status</th>
-                <th>Ações</th>
+                <th className="actions">Ações</th>
               </tr>
             </thead>
             <tbody>
               {itens.map((c) => (
                 <tr key={c.id} className={c.ativo === false ? 'muted-row' : ''}>
+                  <td className="mono cell-muted">{c.matricula}</td>
                   <td>
-                    <code>{c.matricula}</code>
-                  </td>
-                  <td style={{ fontWeight: 600 }}>
-                    {c.nome}
+                    <span className="strong">{c.nome}</span>
                     {c.nomeFantasia && (
-                      <div
-                        style={{
-                          fontSize: '0.75rem',
-                          fontWeight: 400,
-                          color: 'var(--text-muted)',
-                        }}
-                      >
-                        {c.nomeFantasia}
-                      </div>
+                      <span className="cell-sub">{c.nomeFantasia}</span>
                     )}
                   </td>
-                  <td>{docLabel(c)}</td>
+                  <td className="cell-muted">{docLabel(c)}</td>
                   <td>{c.celular || c.telefone || c.email || '—'}</td>
                   <td>{[c.cidade, c.uf].filter(Boolean).join('/') || '—'}</td>
                   <td>
-                    <span
-                      className={`analise-status ${c.ativo === false ? 'open' : 'ok'}`}
-                    >
+                    <StatusBadge tone={c.ativo === false ? 'neutral' : 'pos'}>
                       {c.ativo === false ? 'Inativo' : 'Ativo'}
-                    </span>
+                    </StatusBadge>
                   </td>
-                  <td>
-                    <div className="df-card-actions">
+                  <td className="actions">
+                    <div className="btn-group">
                       <button
                         type="button"
-                        className="btn-icon"
+                        className="btn-icon sm quiet"
                         title="Editar"
                         aria-label="Editar"
                         onClick={() => {
@@ -259,7 +234,7 @@ export function Clientes() {
                       </button>
                       <button
                         type="button"
-                        className="btn-icon"
+                        className="btn-icon sm quiet"
                         title={c.ativo === false ? 'Reativar' : 'Desativar'}
                         aria-label={
                           c.ativo === false ? 'Reativar' : 'Desativar'
@@ -274,7 +249,7 @@ export function Clientes() {
                         }}
                       >
                         {busyId === c.id ? (
-                          <Loader2 className="spin" size={16} />
+                          <GlaziaSpinner size={16} />
                         ) : c.ativo === false ? (
                           <UserCheck size={16} />
                         ) : (
@@ -298,7 +273,7 @@ export function Clientes() {
           setEditando(null)
         }}
         onSaved={() => {
-          setOk(editando ? 'Cliente atualizado' : 'Cliente cadastrado')
+          toast.success(editando ? 'Cliente atualizado' : 'Cliente cadastrado')
           void carregar(q, status)
         }}
       />
@@ -329,13 +304,14 @@ export function Clientes() {
               </button>
               <button
                 type="button"
-                className="btn btn-accent"
+                className="btn btn-danger"
                 disabled={Boolean(busyId)}
+                aria-busy={Boolean(busyId) || undefined}
                 onClick={() => void confirmarDesativar()}
               >
                 {busyId ? (
                   <>
-                    <Loader2 className="spin" size={16} /> Desativando…
+                    <GlaziaSpinner size={16} /> Desativando…
                   </>
                 ) : (
                   'Sim, desativar'

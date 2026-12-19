@@ -1,0 +1,271 @@
+/* ==========================================================================
+   Início — painel do dia.
+   Cabeçalho compacto · KPIs do mês · contas a pagar · primeiros passos ·
+   atalhos em lista densa.
+   ========================================================================== */
+
+.home {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-name {
+  color: var(--accent-c);
+}
+
+.home-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+}
+
+.home-meta > span + span::before {
+  content: '·';
+  margin-right: var(--sp-3);
+  color: var(--text-faint);
+}
+
+.home-kpis .kpi-row {
+  margin-bottom: var(--sp-5);
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--sp-5);
+  align-items: start;
+}
+
+.home-main,
+.home-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.home-side {
+  position: sticky;
+  top: calc(var(--header-h) + var(--sp-5));
+}
+
+/* —— Painéis ——————————————————————————————————————————————————————— */
+.home-vencimentos .panel-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.home-vencimentos .panel-head h3 svg {
+  color: var(--accent-c);
+}
+
+.home-venc-total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.home-venc-total span {
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.home-venc-total strong {
+  font-size: var(--fs-18);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-vencimentos .table-wrap {
+  border-radius: 0;
+}
+
+.home-vencimentos table.data thead th {
+  border-radius: 0;
+}
+
+.home-venc-loading {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-panel-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--sp-3) var(--sp-5);
+  border-top: 1px solid var(--line-subtle);
+}
+
+/* —— Primeiros passos ——————————————————————————————————————————————— */
+.home-progress {
+  height: 2px;
+  background: var(--line-subtle);
+  overflow: hidden;
+}
+
+.home-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent-c);
+  transform-origin: left center;
+  transition: transform var(--dur-3) var(--ease-glass);
+}
+
+.home-steps {
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-2) 0;
+}
+
+.home-steps li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-5);
+}
+
+.home-steps li + li {
+  border-top: 1px solid var(--line-subtle);
+}
+
+.home-step-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--line-strong);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  color: var(--text-muted-c);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-steps li.done .home-step-index {
+  border-color: var(--pos-line);
+  background: var(--pos-soft);
+  color: var(--pos);
+}
+
+.home-step-text strong {
+  display: block;
+  font-size: var(--fs-13);
+}
+
+.home-steps li.done .home-step-text strong {
+  color: var(--text-muted-c);
+  text-decoration: line-through;
+  text-decoration-color: var(--line-strong);
+}
+
+.home-step-text p {
+  margin-top: 2px;
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+/* —— Atalhos ———————————————————————————————————————————————————————— */
+.home-module-list {
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-1);
+}
+
+.home-module {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: var(--sp-3);
+  border-radius: var(--r-sm);
+  text-align: left;
+  color: var(--text-default);
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.home-module:hover:not(.locked) {
+  background: var(--state-hover);
+}
+
+.home-module:focus-visible {
+  box-shadow: var(--focus-ring-inset);
+}
+
+.home-module.locked {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.home-module-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line-default);
+  background: var(--surface-sunken);
+  color: var(--accent-c);
+}
+
+.home-module-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.home-module-text strong {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-13);
+}
+
+.home-module-text > span {
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+  line-height: var(--lh-snug);
+}
+
+.home-module-go {
+  color: var(--text-faint);
+  transition:
+    transform var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out);
+}
+
+.home-module:hover:not(.locked) .home-module-go {
+  color: var(--accent-c);
+  transform: translateX(2px);
+}
+
+@media (max-width: 1100px) {
+  .home-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .home-side {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .home-steps li {
+    grid-template-columns: 24px minmax(0, 1fr);
+    padding: var(--sp-3) var(--sp-4);
+  }
+
+  .home-steps .btn {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

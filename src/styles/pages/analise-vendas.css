@@ -1,0 +1,603 @@
+/* ==========================================================================
+   Análise de vendas — mestre (calendário + lista) × detalhe (margem por item).
+   ========================================================================== */
+
+.av-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.av-page .page-header {
+  margin-bottom: 0;
+}
+
+.av-kicker {
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted-c);
+}
+
+/* —— Busca ——————————————————————————————————————————————————————————— */
+.av-search {
+  max-width: 560px;
+}
+
+.av-search input {
+  height: var(--ctl-h-lg);
+  padding-right: 44px;
+}
+
+.av-search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* —— Área de trabalho ———————————————————————————————————————————————— */
+.av-workspace {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+.av-browse {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.av-cal,
+.av-list,
+.av-detail {
+  padding: var(--sp-4);
+}
+
+/* —— Calendário ————————————————————————————————————————————————————— */
+.av-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+
+.av-cal-head div {
+  text-align: center;
+}
+
+.av-cal-head strong {
+  display: block;
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.av-cal-head span {
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+.av-cal-week,
+.av-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.av-cal-week span {
+  padding-bottom: var(--sp-1);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  text-align: center;
+  color: var(--text-faint);
+}
+
+.av-cal-day {
+  position: relative;
+  aspect-ratio: 1;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  color: var(--text-muted-c);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+
+.av-cal-day:hover {
+  background: var(--state-hover);
+  color: var(--text-strong);
+}
+
+.av-cal-day.has-sales {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.av-cal-day.today {
+  border-color: var(--line-strong);
+}
+
+.av-cal-day.has-sales i {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: var(--r-full);
+  background: var(--accent);
+  transform: translateX(-50%);
+}
+
+.av-cal-day.selected {
+  background: var(--action-bg);
+  border-color: var(--action-bg);
+  color: var(--action-fg);
+}
+
+.av-cal-day.selected i {
+  background: var(--action-fg);
+}
+
+.av-cal-pad {
+  aspect-ratio: 1;
+}
+
+.av-cal-actions {
+  display: flex;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line-subtle);
+}
+
+/* —— Lista de vendas ———————————————————————————————————————————————— */
+.av-list {
+  padding: 0;
+  overflow: hidden;
+}
+
+.av-list-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--line-subtle);
+  background: var(--surface-sunken);
+}
+
+.av-list-head strong {
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.av-list-head span {
+  font-size: var(--fs-12);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.av-muted {
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+}
+
+.av-list > .av-muted {
+  padding: var(--sp-4);
+}
+
+.av-list ul {
+  display: flex;
+  flex-direction: column;
+  max-height: 28rem;
+  overflow-y: auto;
+}
+
+.av-list li + li {
+  border-top: 1px solid var(--line-subtle);
+}
+
+.av-sale {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: var(--sp-3) var(--sp-4);
+  text-align: left;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.av-sale:hover {
+  background: var(--state-hover);
+}
+
+.av-sale.active {
+  background: var(--state-selected);
+}
+
+.av-sale.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+}
+
+.av-sale-top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--fs-13);
+}
+
+.av-sale-top span {
+  color: var(--text-muted-c);
+  font-variant-numeric: tabular-nums;
+}
+
+.av-sale-top strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.av-sale-meta,
+.av-sale-resumo {
+  margin-top: 2px;
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+.av-sale-meta {
+  color: var(--text-default);
+}
+
+.av-sale-resumo {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-faint);
+}
+
+/* —— Detalhe ————————————————————————————————————————————————————————— */
+.av-detail {
+  min-height: 28rem;
+  position: sticky;
+  top: calc(var(--header-h) + var(--sp-4));
+  padding: var(--sp-5);
+}
+
+.av-empty {
+  min-height: 24rem;
+}
+
+.av-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+
+.av-detail-head h3 {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-20);
+}
+
+.av-obs {
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--surface-sunken);
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+}
+
+/* Faixa de indicadores da venda: mesmas regras do KPI, mais densa. */
+.av-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: var(--sp-4);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+
+.av-kpis > div {
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface-sunken);
+}
+
+.av-kpis > div + div {
+  border-left: 1px solid var(--line-subtle);
+}
+
+.av-kpis span {
+  display: block;
+  margin-bottom: 2px;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted-c);
+}
+
+.av-kpis strong {
+  font-size: var(--fs-18);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.av-kpis .pos,
+.av-metrics .pos {
+  color: var(--pos);
+}
+
+.av-kpis .neg,
+.av-metrics .neg {
+  color: var(--neg);
+}
+
+/* —— Veredito: uma linha de aviso, tom pela margem ———————————————————— */
+.av-verdict {
+  --tone: var(--info);
+  --tone-bg: var(--info-soft);
+  --tone-line: var(--info-line);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--tone-line);
+  border-left: 2px solid var(--tone);
+  border-radius: var(--r-sm);
+  background: var(--tone-bg);
+}
+
+.av-verdict > svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--tone);
+}
+
+.av-verdict.compact {
+  margin: var(--sp-3) 0 0;
+  padding: var(--sp-2) var(--sp-3);
+}
+
+.av-verdict strong {
+  display: block;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.av-verdict p {
+  margin-top: 2px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-snug);
+  color: var(--text-muted-c);
+}
+
+.av-verdict.excelente,
+.av-verdict.bom {
+  --tone: var(--pos);
+  --tone-bg: var(--pos-soft);
+  --tone-line: var(--pos-line);
+}
+
+.av-verdict.apertado {
+  --tone: var(--warn);
+  --tone-bg: var(--warn-soft);
+  --tone-line: var(--warn-line);
+}
+
+.av-verdict.limite,
+.av-verdict.prejuizo {
+  --tone: var(--neg);
+  --tone-bg: var(--neg-soft);
+  --tone-line: var(--neg-line);
+}
+
+.av-verdict.incompleto {
+  --tone: var(--text-faint);
+  --tone-bg: var(--surface-sunken);
+  --tone-line: var(--line-subtle);
+}
+
+/* —— Itens ——————————————————————————————————————————————————————————— */
+.av-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.av-item {
+  padding: var(--sp-4);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--r-md);
+}
+
+.av-item header {
+  margin-bottom: var(--sp-3);
+}
+
+.av-linha {
+  display: inline-block;
+  margin-bottom: 2px;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.av-item h4 {
+  font-family: var(--font-ui);
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+
+.av-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3) var(--sp-4);
+}
+
+.av-metrics div {
+  min-width: 0;
+}
+
+.av-metric-wide {
+  grid-column: 1 / -1;
+}
+
+.av-metrics dt {
+  margin-bottom: 2px;
+  font-size: var(--fs-11);
+  font-weight: 500;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.av-metrics dd {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.av-metrics small {
+  font-weight: 500;
+  color: var(--text-muted-c);
+}
+
+.av-custos-venda {
+  margin-top: var(--sp-4);
+}
+
+.av-custos-venda h4 {
+  font-family: var(--font-ui);
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.av-gastos {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--sp-3);
+  border-top: 1px solid var(--line-subtle);
+}
+
+.av-gastos li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--line-subtle);
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+}
+
+.av-gasto-valores {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.av-gasto-valores small {
+  font-size: var(--fs-11);
+  color: var(--text-faint);
+}
+
+.av-gasto-valores strong {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+/* —— Barra de margem (scaleX, composite) —————————————————————————————— */
+.av-margin {
+  margin-top: var(--sp-4);
+}
+
+.av-margin-label {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: var(--sp-1);
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+.av-margin-label strong {
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.av-margin-track {
+  height: 6px;
+  border-radius: var(--r-full);
+  background: var(--line-subtle);
+  overflow: hidden;
+}
+
+.av-margin-track span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+
+.av-margin-track .excelente,
+.av-margin-track .bom {
+  background: var(--pos);
+}
+
+.av-margin-track .apertado {
+  background: var(--warn);
+}
+
+.av-margin-track .limite,
+.av-margin-track .prejuizo {
+  background: var(--neg);
+}
+
+.av-margin-track .incompleto {
+  background: var(--text-faint);
+}
+
+@media (max-width: 980px) {
+  .av-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .av-detail {
+    position: static;
+  }
+
+  .av-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .av-kpis > div:nth-child(3) {
+    border-left: 0;
+  }
+
+  .av-kpis > div:nth-child(n + 3) {
+    border-top: 1px solid var(--line-subtle);
+  }
+
+  .av-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

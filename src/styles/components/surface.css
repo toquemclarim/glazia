@@ -1,0 +1,61 @@
+/* ==========================================================================
+   Superfícies
+   - .glass (nome mantido no JSX) e .panel → painel de dados OPACO
+   - .overlay-glass → vidro de verdade, só para o que flutua sobre conteúdo
+   ========================================================================== */
+
+.glass,
+.panel {
+  background: var(--surface-base);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-md);
+  box-shadow: var(--elev-1);
+}
+
+.glass-inset {
+  background: var(--surface-sunken);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--r-sm);
+}
+
+.overlay-glass {
+  background: var(--overlay-bg);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border: 1px solid var(--line-default);
+  box-shadow: var(--elev-3), var(--overlay-edge);
+}
+
+/* Cabeçalho e corpo de painel */
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.panel-head h2,
+.panel-head h3 {
+  font-family: var(--font-ui);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.panel-head p {
+  margin-top: 2px;
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+.panel-body {
+  padding: var(--sp-5);
+}
+
+.divider {
+  height: 1px;
+  background: var(--line-subtle);
+  border: 0;
+}

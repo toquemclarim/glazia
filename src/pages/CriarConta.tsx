@@ -1,11 +1,12 @@
 import { ArrowLeft, ArrowRight, Eye, EyeOff } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { BrandLogo } from '../components/BrandLogo'
+import { AuthShell } from '../components/AuthShell'
+import { ConfirmeEmail } from '../components/ConfirmeEmail'
 import { CorteMesField } from '../components/CorteMesField'
 import { useApp } from '../context/AppContext'
 import { diaDaEscolha, type CorteEscolha } from '../utils/periodo'
-import { queueWelcomeScreen } from '../utils/welcome'
+import { GlaziaSpinner } from '../components/ui/GlaziaSpinner'
 
 function onlyDigits(v: string) {
   return v.replace(/\D/g, '')
@@ -48,15 +49,29 @@ export function CriarConta() {
   const [outroDia, setOutroDia] = useState('20')
   const [showSenha, setShowSenha] = useState(false)
   const [localErro, setLocalErro] = useState('')
+  /** E-mail do cadastro que aguarda confirmação. */
+  const [aguardando, setAguardando] = useState<string | null>(null)
 
   const telefoneDigits = useMemo(() => onlyDigits(telefone), [telefone])
 
   if (!bootstrapping && usuario) {
     if (usuario.empresaBloqueada) return <Navigate to="/home" replace />
     if (usuario.deveTrocarSenha) {
-      return <Navigate to="/primeiro-acesso" replace />
+      return <Navigate to="/definir-senha" replace />
     }
     return <Navigate to="/home" replace />
+  }
+
+  if (aguardando) {
+    return (
+      <AuthShell>
+        <ConfirmeEmail
+          email={aguardando}
+          acabouDeCadastrar
+          onVoltar={() => navigate('/login', { replace: true })}
+        />
+      </AuthShell>
+    )
   }
 
   const onSubmit = async (e: FormEvent) => {
@@ -97,7 +112,7 @@ export function CriarConta() {
       return
     }
 
-    const user = await signup({
+    const criado = await signup({
       nomeFantasia: nomeFantasia.trim(),
       razaoSocial: razaoSocial.trim() || undefined,
       cnpj: onlyDigits(cnpj) || undefined,
@@ -111,27 +126,20 @@ export function CriarConta() {
       diaInicioPeriodo,
     })
 
-    if (!user) return
-    if (user.deveTrocarSenha) {
-      navigate('/primeiro-acesso', { replace: true })
-      return
-    }
-    queueWelcomeScreen()
-    navigate('/boas-vindas', { replace: true })
+    if (!criado) return
+    // Sem sessão ainda: o Diretor confirma o e-mail e cai no assistente.
+    setAguardando(criado.email)
+    window.scrollTo({ top: 0 })
   }
 
   return (
-    <div className="signup-page">
-      <div className="signup-card signup-card-in">
+    <AuthShell wide>
         <Link to="/" className="signup-back">
           <ArrowLeft size={16} />
           Voltar
         </Link>
 
-        <div className="signup-brand">
-          <BrandLogo variant="full" size="nav" />
-        </div>
-        <h1>Criar conta</h1>
+        <h1 className="signup-title">Criar conta</h1>
         <p className="signup-sub">
           14 dias grátis para entender para onde o dinheiro da sua vidraçaria
           está indo. Sem cartão de crédito.
@@ -253,7 +261,7 @@ export function CriarConta() {
                 />
                 <button
                   type="button"
-                  className="btn-icon"
+                  className="conta-password-toggle"
                   aria-label={showSenha ? 'Ocultar senha' : 'Mostrar senha'}
                   onClick={() => setShowSenha((v) => !v)}
                 >
@@ -288,17 +296,24 @@ export function CriarConta() {
           </label>
 
           {(localErro || error) && (
-            <p className="form-error" role="alert">
+            <p className="notice" data-tone="neg" role="alert">
               {localErro || error}
             </p>
           )}
 
           <button
             type="submit"
-            className="btn btn-accent signup-submit"
+            className="btn btn-primary btn-lg btn-block signup-submit"
             disabled={loading}
+            aria-busy={loading || undefined}
           >
-            {loading ? 'Criando…' : 'Começar trial de 14 dias'}
+            {loading ? (
+              <>
+                <GlaziaSpinner size={16} /> Criando…
+              </>
+            ) : (
+              'Começar trial de 14 dias'
+            )}
             {!loading && <ArrowRight size={18} />}
           </button>
 
@@ -306,7 +321,6 @@ export function CriarConta() {
             Já tem conta? <Link to="/login">Entrar</Link>
           </p>
         </form>
-      </div>
-    </div>
+    </AuthShell>
   )
 }

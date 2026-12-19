@@ -1,15 +1,17 @@
 import {
+  ArrowRight,
   History,
   Infinity as InfinityIcon,
   LayoutGrid,
   List,
-  Loader2,
   Pencil,
   Plus,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { CATEGORIAS_CUSTO_FIXO } from '../data/categoriasCustoFixo'
 import {
@@ -22,6 +24,11 @@ import {
 } from '../services/api'
 import type { DespesaFixaCadastro, HistoricoPagamentoItem } from '../types'
 import { formatCurrency } from '../utils/format'
+import { EmptyState } from '../components/ui/EmptyState'
+import { GlaziaSpinner } from '../components/ui/GlaziaSpinner'
+import { KpiCard } from '../components/ui/KpiCard'
+import { PageHeader } from '../components/ui/PageHeader'
+import { StatusBadge } from '../components/ui/StatusBadge'
 
 function todayInput() {
   return new Date().toISOString().slice(0, 10)
@@ -54,23 +61,30 @@ type FormState = {
   semTermino: boolean
   dataFim: string
   observacao: string
+  /** Lançar como pagas as parcelas desde o início dos registros. */
+  retroativoPago: boolean
 }
 
-function emptyForm(): FormState {
+function emptyForm(dataInicio = todayInput(), retroativoPago = false): FormState {
   return {
     descricao: '',
     categoriaId: CATEGORIAS_CUSTO_FIXO[0]?.id ?? 'outros',
     valorMensal: '',
     diaVencimento: '10',
-    dataInicio: todayInput(),
+    dataInicio,
     semTermino: true,
     dataFim: '',
     observacao: '',
+    retroativoPago,
   }
 }
 
-function formFromItem(item: DespesaFixaCadastro): FormState {
+function formFromItem(
+  item: DespesaFixaCadastro,
+  retroativoPago = false,
+): FormState {
   return {
+    retroativoPago,
     descricao: item.descricao,
     categoriaId: item.categoriaId,
     valorMensal: String(item.valorMensal).replace('.', ','),
@@ -152,15 +166,25 @@ function situacaoCusto(item: DespesaFixaCadastro): SituacaoCusto {
   }
 }
 
+const TOM_BADGE = {
+  ok: 'pos',
+  late: 'neg',
+  soon: 'warn',
+  muted: 'neutral',
+} as const
+
 function AcoesDespesa({
   item,
   removendo,
+  podeEditar,
   onHistorico,
   onEditar,
   onExcluir,
 }: {
   item: DespesaFixaCadastro
   removendo: boolean
+  /** Sem custos_fixos:editar só o histórico aparece. */
+  podeEditar: boolean
   onHistorico: (item: DespesaFixaCadastro) => void
   onEditar: (item: DespesaFixaCadastro) => void
   onExcluir: (item: DespesaFixaCadastro) => void
@@ -169,16 +193,18 @@ function AcoesDespesa({
     <div className="df-card-actions">
       <button
         type="button"
-        className="btn-icon"
+        className="btn-icon sm quiet"
         aria-label="Histórico de pagamentos"
         title="Histórico de pagamentos"
         onClick={() => onHistorico(item)}
       >
         <History size={16} />
       </button>
+      {podeEditar && (
+      <>
       <button
         type="button"
-        className="btn-icon"
+        className="btn-icon sm quiet"
         aria-label="Editar"
         title="Editar"
         onClick={() => onEditar(item)}
@@ -187,14 +213,16 @@ function AcoesDespesa({
       </button>
       <button
         type="button"
-        className="btn-icon"
+        className="btn-icon sm quiet danger"
         aria-label="Remover"
         title="Remover"
         disabled={removendo}
         onClick={() => onExcluir(item)}
       >
-        {removendo ? <Loader2 className="spin" size={16} /> : <Trash2 size={16} />}
+        {removendo ? <GlaziaSpinner size={16} /> : <Trash2 size={16} />}
       </button>
+      </>
+      )}
     </div>
   )
 }
@@ -233,8 +261,20 @@ function SwitchPago({
 }
 
 export function DespesasFixas() {
-  const { usuario } = useApp()
-  const podePagar = usuario?.cargo === 'DIRETOR'
+  const { usuario, podeEditarCaixa, permissao } = useApp()
+  const podePagar = podeEditarCaixa
+  /** Ver custos fixos não basta para criar, editar ou remover. */
+  const podeEditar = permissao('custos_fixos') === 'editar'
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const guia = searchParams.get('guia') === '1'
+  const analiseInicio = ymd(usuario?.analiseInicio)
+  const hoje = hojeBrasil()
+  // Começou a registrar numa data passada: os meses já pagos podem entrar como pagos.
+  const retroDisponivel = Boolean(podePagar && analiseInicio && analiseInicio < hoje)
+  /** Custo que ainda não cobre o período desde o início dos registros. */
+  const aRevisar = (item: DespesaFixaCadastro) =>
+    guia && retroDisponivel && Boolean(analiseInicio) && item.dataInicio > analiseInicio!
 
   const [itens, setItens] = useState<DespesaFixaCadastro[]>([])
   const [totalMensal, setTotalMensal] = useState(0)
@@ -252,6 +292,7 @@ export function DespesasFixas() {
     null,
   )
   const [marcandoPago, setMarcandoPago] = useState(false)
+  const [dataPago, setDataPago] = useState(hoje)
   const [histOpen, setHistOpen] = useState<DespesaFixaCadastro | null>(null)
   const [histItens, setHistItens] = useState<HistoricoPagamentoItem[]>([])
   const [histLoading, setHistLoading] = useState(false)
@@ -295,7 +336,11 @@ export function DespesasFixas() {
 
   const abrirNovo = () => {
     setEditing(null)
-    setForm(emptyForm())
+    setForm(
+      guia && retroDisponivel && analiseInicio
+        ? emptyForm(analiseInicio, true)
+        : emptyForm(),
+    )
     setErro(null)
     setOk(null)
     setPanelOpen(true)
@@ -303,7 +348,7 @@ export function DespesasFixas() {
 
   const abrirEdicao = (item: DespesaFixaCadastro) => {
     setEditing(item)
-    setForm(formFromItem(item))
+    setForm(formFromItem(item, aRevisar(item)))
     setErro(null)
     setOk(null)
     setPanelOpen(true)
@@ -347,6 +392,9 @@ export function DespesasFixas() {
           semTermino: form.semTermino,
           dataFim: form.semTermino ? null : form.dataFim,
           observacao: form.observacao.trim() || null,
+          ...(retroDisponivel && form.retroativoPago
+            ? { retroativoPago: true }
+            : {}),
         })
         setOk(res.mensagem)
       } else {
@@ -359,6 +407,9 @@ export function DespesasFixas() {
           semTermino: form.semTermino,
           dataFim: form.semTermino ? undefined : form.dataFim,
           observacao: form.observacao.trim() || undefined,
+          ...(retroDisponivel && form.retroativoPago
+            ? { retroativoPago: true }
+            : {}),
         })
         setOk(res.mensagem)
       }
@@ -416,6 +467,11 @@ export function DespesasFixas() {
     }
   }
 
+  const abrirConfirmPago = (item: DespesaFixaCadastro) => {
+    setDataPago(hoje)
+    setConfirmPago(item)
+  }
+
   const confirmarMarcarPago = async () => {
     if (!confirmPago) return
     setMarcandoPago(true)
@@ -427,7 +483,11 @@ export function DespesasFixas() {
           ? confirmPago.parcelaMesAtualId
           : undefined) ??
         undefined
-      const res = await marcarDespesaPaga(confirmPago.id, idTransacao)
+      const res = await marcarDespesaPaga(
+        confirmPago.id,
+        idTransacao,
+        dataPago && dataPago !== hoje ? dataPago : undefined,
+      )
       setOk(res.mensagem)
       setConfirmPago(null)
       await carregar()
@@ -444,63 +504,94 @@ export function DespesasFixas() {
 
   return (
     <div className="df-page" data-tour="despesas-intro">
-      <header className="df-intro fade-up">
-        <div>
-          <p className="section-title" style={{ marginBottom: '0.35rem' }}>
-            Estrutura recorrente
-          </p>
-          <h2 className="lanc-title">Custos fixos</h2>
-          <p className="lanc-subtitle">
-            Cadastre parcelas com vigência ou custos sem término. Eles alimentam
-            o fluxo de caixa e o resultado do mês na Análise.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn btn-accent"
-          data-tour="despesas-novo"
-          onClick={abrirNovo}
-        >
-          <Plus size={16} /> Novo custo fixo
-        </button>
-      </header>
+      <PageHeader
+        eyebrow="Estrutura recorrente"
+        title="Custos fixos"
+        description="Cadastre parcelas com vigência ou custos sem término. Eles alimentam o fluxo de caixa e o resultado do mês na Análise."
+        actions={
+          podeEditar && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              data-tour="despesas-novo"
+              onClick={abrirNovo}
+            >
+              <Plus size={16} /> Novo custo fixo
+            </button>
+          )
+        }
+      />
 
-      <section className="df-summary glass fade-up" data-tour="despesas-resumo">
-        <div>
-          <span className="df-summary-label">Total mensal vigente</span>
-          <strong className="df-summary-value">
-            {formatCurrency(totalMensal)}
-          </strong>
-        </div>
-        <div>
-          <span className="df-summary-label">Itens ativos</span>
-          <strong className="df-summary-value sm">{itens.length}</strong>
-        </div>
-        <div>
-          <span className="df-summary-label">Maior custo</span>
-          <strong className="df-summary-value sm">
-            {itens[0] ? itens[0].descricao : '—'}
-          </strong>
-        </div>
+      {guia && (
+        <section className="df-guia glass fade-up" aria-label="Próximo passo">
+          <span className="df-guia-icon" aria-hidden="true">
+            <Sparkles size={18} />
+          </span>
+          <div>
+            <h3>Agora, seus custos fixos</h3>
+            <p>
+              Aluguel, salários, contador, internet… Revise os sugeridos
+              (ajuste o valor real ou remova) e adicione os seus.
+              {retroDisponivel && analiseInicio && (
+                <>
+                  {' '}
+                  Como você começou a registrar em{' '}
+                  <strong>{formatDataIso(analiseInicio)}</strong>, marque
+                  {' “Já paguei desde…” '}para os meses que já passaram
+                  entrarem como pagos.
+                </>
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-accent"
+            onClick={() => navigate('/home', { replace: true })}
+          >
+            Concluir e ir para o início <ArrowRight size={16} />
+          </button>
+        </section>
+      )}
+
+      <section className="kpi-row cols-3 fade-up" data-tour="despesas-resumo">
+        <KpiCard
+          label="Total mensal vigente"
+          value={formatCurrency(totalMensal)}
+          tone="accent"
+        />
+        <KpiCard label="Itens ativos" value={String(itens.length)} />
+        <KpiCard
+          label="Maior custo"
+          value={itens[0] ? itens[0].descricao : '—'}
+          meta={itens[0] ? formatCurrency(itens[0].valorMensal) : undefined}
+          small
+        />
       </section>
 
       {erro && !panelOpen && <p className="lanc-error fade-up">{erro}</p>}
       {ok && !panelOpen && (
-        <p className="conta-ok fade-up" role="status">
+        <p className="notice fade-up" data-tone="pos" role="status">
           {ok}
         </p>
       )}
 
       {loading ? (
-        <div className="glass df-loading fade-up">
-          <Loader2 className="spin" size={18} /> Carregando custos fixos…
+        <div className="glass loading-inline fade-up">
+          <GlaziaSpinner size={18} /> Carregando custos fixos…
         </div>
       ) : itens.length === 0 ? (
-        <div className="glass df-empty fade-up" data-tour="despesas-ranking">
-          <p>Nenhum custo fixo cadastrado ainda.</p>
-          <button type="button" className="btn btn-accent" onClick={abrirNovo}>
-            <Plus size={16} /> Cadastrar o primeiro
-          </button>
+        <div className="glass fade-up" data-tour="despesas-ranking">
+          <EmptyState
+            title="Nenhum custo fixo cadastrado ainda."
+            description="Aluguel, salários, contador, internet: tudo o que se repete todo mês."
+            action={
+              podeEditar && (
+                <button type="button" className="btn btn-primary" onClick={abrirNovo}>
+                  <Plus size={16} /> Cadastrar o primeiro
+                </button>
+              )
+            }
+          />
         </div>
       ) : (
         <>
@@ -547,7 +638,7 @@ export function DespesasFixas() {
             <div className="df-list-head">
               <h3 className="df-list-title">Detalhes e vigência</h3>
               <div
-                className="df-vista"
+                className="segmented df-vista"
                 role="group"
                 aria-label="Formato de visualização"
               >
@@ -579,10 +670,20 @@ export function DespesasFixas() {
                         <div>
                           <strong>{item.descricao}</strong>
                           <p>{item.categoriaLabel}</p>
+                          {aRevisar(item) && (
+                            <button
+                              type="button"
+                              className="df-revisar"
+                              onClick={() => abrirEdicao(item)}
+                            >
+                              A revisar · confirmar valor e meses pagos
+                            </button>
+                          )}
                         </div>
                         <AcoesDespesa
                           item={item}
                           removendo={removendoId === item.id}
+                          podeEditar={podeEditar}
                           onHistorico={(atual) => void abrirHistorico(atual)}
                           onEditar={abrirEdicao}
                           onExcluir={(atual) => void excluir(atual)}
@@ -621,7 +722,7 @@ export function DespesasFixas() {
                           </div>
                           <SwitchPago
                             situacao={situacao}
-                            onMarcar={() => setConfirmPago(item)}
+                            onMarcar={() => abrirConfirmPago(item)}
                           />
                         </div>
                       )}
@@ -635,11 +736,11 @@ export function DespesasFixas() {
                   <thead>
                     <tr>
                       <th>Custo</th>
-                      <th>Valor</th>
+                      <th className="num">Valor</th>
                       <th>Vigência</th>
                       <th>Situação</th>
                       {podePagar && <th>Pago</th>}
-                      <th className="df-table-actions">Ações</th>
+                      <th className="actions">Ações</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -650,8 +751,17 @@ export function DespesasFixas() {
                           <td className="df-table-nome">
                             <strong>{item.descricao}</strong>
                             <span>{item.categoriaLabel}</span>
+                            {aRevisar(item) && (
+                              <button
+                                type="button"
+                                className="df-revisar"
+                                onClick={() => abrirEdicao(item)}
+                              >
+                                A revisar
+                              </button>
+                            )}
                           </td>
-                          <td className="df-table-valor">
+                          <td className="num df-table-valor">
                             {formatCurrency(item.valorMensal)}
                             <span className="df-table-sub">
                               / mês · dia {item.diaVencimento}
@@ -678,9 +788,9 @@ export function DespesasFixas() {
                             )}
                           </td>
                           <td>
-                            <strong className={`df-status ${situacao.tom}`}>
+                            <StatusBadge tone={TOM_BADGE[situacao.tom]}>
                               {situacao.titulo}
-                            </strong>
+                            </StatusBadge>
                             <span className="df-table-sub">
                               {situacao.historico}
                             </span>
@@ -689,14 +799,15 @@ export function DespesasFixas() {
                             <td>
                               <SwitchPago
                                 situacao={situacao}
-                                onMarcar={() => setConfirmPago(item)}
+                                onMarcar={() => abrirConfirmPago(item)}
                               />
                             </td>
                           )}
-                          <td className="df-table-actions">
+                          <td className="actions">
                             <AcoesDespesa
                               item={item}
                               removendo={removendoId === item.id}
+                              podeEditar={podeEditar}
                               onHistorico={(atual) => void abrirHistorico(atual)}
                               onEditar={abrirEdicao}
                               onExcluir={(atual) => void excluir(atual)}
@@ -847,6 +958,30 @@ export function DespesasFixas() {
                 Sem data de término (custo contínuo)
               </label>
 
+              {retroDisponivel && analiseInicio && (
+                <label className="lanc-check df-check-topo">
+                  <input
+                    type="checkbox"
+                    checked={form.retroativoPago}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        retroativoPago: e.target.checked,
+                      }))
+                    }
+                  />
+                  <span>
+                    Já paguei as parcelas desde{' '}
+                    {formatDataIso(analiseInicio)}
+                    <small className="df-check-hint">
+                      Os vencimentos até ontem entram como pagos no próprio
+                      dia, e o caixa já desconta. O início da vigência recua
+                      para {formatDataIso(analiseInicio)} se for depois.
+                    </small>
+                  </span>
+                </label>
+              )}
+
               <div className="field">
                 <label htmlFor="df-obs">Observação (opcional)</label>
                 <input
@@ -878,7 +1013,7 @@ export function DespesasFixas() {
                 >
                   {salvando ? (
                     <>
-                      <Loader2 className="spin" size={16} /> Salvando…
+                      <GlaziaSpinner size={16} /> Salvando…
                     </>
                   ) : editing ? (
                     'Salvar alterações'
@@ -920,6 +1055,18 @@ export function DespesasFixas() {
                 </>
               )}
             </p>
+            <div className="field df-confirm-field">
+              <label htmlFor="df-pago-em">Pago em</label>
+              <input
+                id="df-pago-em"
+                type="date"
+                value={dataPago}
+                min={analiseInicio ?? undefined}
+                max={hoje}
+                disabled={marcandoPago}
+                onChange={(e) => setDataPago(e.target.value || hoje)}
+              />
+            </div>
             <div className="df-form-actions">
               <button
                 type="button"
@@ -937,7 +1084,7 @@ export function DespesasFixas() {
               >
                 {marcandoPago ? (
                   <>
-                    <Loader2 className="spin" size={16} /> Confirmando…
+                    <GlaziaSpinner size={16} /> Confirmando…
                   </>
                 ) : (
                   'Sim, marcar como pago'
@@ -976,7 +1123,7 @@ export function DespesasFixas() {
 
             {histLoading ? (
               <p className="lanc-muted">
-                <Loader2 className="spin" size={16} /> Carregando…
+                <GlaziaSpinner size={16} /> Carregando…
               </p>
             ) : histItens.length === 0 ? (
               <p className="lanc-muted">

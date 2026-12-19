@@ -1,0 +1,248 @@
+/* ==========================================================================
+   Tabelas e status.
+   ========================================================================== */
+
+.table-wrap {
+  overflow-x: auto;
+  border-radius: var(--r-md);
+}
+
+/* Variante com rolagem própria: o cabeçalho fica preso. */
+.table-wrap.scroll {
+  max-height: min(64vh, 640px);
+  overflow: auto;
+}
+
+table.data {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs-13);
+  font-variant-numeric: tabular-nums;
+}
+
+table.data thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 36px;
+  padding: 0 var(--sp-4);
+  background: var(--surface-sunken);
+  border-bottom: 1px solid var(--line-default);
+  text-align: left;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+table.data thead th:first-child {
+  border-top-left-radius: var(--r-md);
+}
+
+table.data thead th:last-child {
+  border-top-right-radius: var(--r-md);
+}
+
+table.data td {
+  height: var(--row-h);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--line-subtle);
+  vertical-align: middle;
+  color: var(--text-default);
+}
+
+table.data tbody tr {
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+table.data tbody tr:hover td {
+  background: var(--state-hover);
+}
+
+table.data tbody tr[aria-selected='true'] td {
+  background: var(--state-selected);
+}
+
+table.data tbody tr[aria-selected='true'] td:first-child {
+  box-shadow: inset 2px 0 0 var(--accent-c);
+}
+
+table.data tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Valores e datas: à direita, algarismos de largura fixa. */
+table.data th.num,
+table.data td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Datas: algarismos fixos, alinhadas à esquerda. */
+table.data th.date,
+table.data td.date {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+table.data td.date {
+  color: var(--text-muted-c);
+}
+
+table.data td.num {
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+table.data td.neg,
+.num.neg {
+  color: var(--neg);
+}
+
+table.data td.pos,
+.num.pos {
+  color: var(--pos);
+}
+
+table.data td.strong {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+table.data th.actions,
+table.data td.actions {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+table.data tfoot td {
+  height: var(--row-h);
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--surface-sunken);
+  border-top: 1px solid var(--line-strong);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+table.data.compact td,
+table.data.data--compact td {
+  height: var(--row-h-compact);
+  padding-block: 4px;
+}
+
+table.data tr.table-empty td,
+table.data td.table-empty {
+  height: auto;
+  padding: var(--sp-8) var(--sp-4);
+  text-align: center;
+  color: var(--text-muted-c);
+}
+
+table.data tr.table-empty:hover td {
+  background: transparent;
+}
+
+.cell-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-12);
+  font-weight: 400;
+  color: var(--text-muted-c);
+}
+
+.cell-muted {
+  color: var(--text-faint);
+}
+
+/* Linha de registro inativo/suspenso: lida, mas em segundo plano. */
+table.data tr.muted-row td,
+table.data tr.muted-row td.strong,
+table.data tr.muted-row .strong {
+  color: var(--text-muted-c);
+}
+
+/* —— Status ———————————————————————————————————————————————————————————
+   Um sistema só: .status-badge[data-tone]. */
+.status-badge,
+.badge {
+  --tone: var(--text-muted-c);
+  --tone-bg: var(--neutral-soft);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-xs);
+  background: var(--tone-bg);
+  color: var(--tone);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.status-badge::before,
+.badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-full);
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.status-badge[data-tone='pos'] {
+  --tone: var(--pos);
+  --tone-bg: var(--pos-soft);
+}
+
+.status-badge[data-tone='neg'] {
+  --tone: var(--neg);
+  --tone-bg: var(--neg-soft);
+}
+
+.status-badge[data-tone='warn'] {
+  --tone: var(--warn);
+  --tone-bg: var(--warn-soft);
+}
+
+.status-badge[data-tone='info'] {
+  --tone: var(--info);
+  --tone-bg: var(--info-soft);
+}
+
+.status-badge[data-tone='accent'] {
+  --tone: var(--accent-c);
+  --tone-bg: var(--accent-soft-c);
+}
+
+/* Selo de novidade / contagem — discreto, sem pílula. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-c);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  table.data {
+    font-size: var(--fs-12);
+  }
+
+  table.data td,
+  table.data thead th {
+    padding-inline: var(--sp-3);
+  }
+}

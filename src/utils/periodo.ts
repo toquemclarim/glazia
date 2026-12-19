@@ -101,3 +101,64 @@ export function diaDaEscolha(escolha: string, outro: string): number | null {
   if (!Number.isInteger(n) || n < 1 || n > 28) return null
   return n
 }
+
+/** YYYY-MM-DD de hoje no relógio do navegador. */
+export function hojeLocalIso(agora = new Date()): string {
+  const y = agora.getFullYear()
+  const m = String(agora.getMonth() + 1).padStart(2, '0')
+  const d = String(agora.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function mesAnterior(mes: string): string {
+  const [y, m] = mes.split('-').map(Number)
+  const d = new Date(Date.UTC(y, m - 2, 1))
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+/** Espelha PERIODOS_ANTERIORES_INICIO do servidor. */
+export const PERIODOS_ANTERIORES_INICIO = 3
+
+export type OpcaoInicio = {
+  /** 'hoje' ou o YYYY-MM do período. */
+  chave: string
+  tipo: 'hoje' | 'periodo'
+  mes: string
+  /** Primeiro dia que entra na análise. */
+  data: string
+}
+
+/**
+ * Inícios que o assistente oferece: hoje, o começo do período atual e o dos
+ * 3 anteriores. O servidor recalcula a data; isto é só para mostrar.
+ */
+export function opcoesInicioAnalise(diaInicio: number, hoje: string): OpcaoInicio[] {
+  const [y, m, d] = hoje.split('-').map(Number)
+  const atual = mesAtualComercial(diaInicio, new Date(Date.UTC(y, m - 1, d, 12)))
+  const opcoes: OpcaoInicio[] = []
+  const inicioAtual = periodoDoMes(atual, diaInicio).mesInicio
+  if (inicioAtual !== hoje) {
+    opcoes.push({ chave: 'hoje', tipo: 'hoje', mes: atual, data: hoje })
+  }
+  let mes = atual
+  for (let i = 0; i <= PERIODOS_ANTERIORES_INICIO; i++) {
+    opcoes.push({
+      chave: mes,
+      tipo: 'periodo',
+      mes,
+      data: periodoDoMes(mes, diaInicio).mesInicio,
+    })
+    mes = mesAnterior(mes)
+  }
+  return opcoes
+}
+
+/** "11 de novembro de 2026" */
+export function dataPorExtenso(iso: string): string {
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${iso}T12:00:00Z`))
+}

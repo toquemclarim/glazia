@@ -1,0 +1,246 @@
+/* ==========================================================================
+   Indicadores (KPIs) e painéis de gráfico.
+   ========================================================================== */
+
+.section-title {
+  font-family: var(--font-ui);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  margin-bottom: var(--sp-3);
+}
+
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-6);
+}
+
+.kpi-row.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.kpi-row.cols-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+/* Instrumento: rótulo, valor, contexto. A barra de 2px à esquerda dá o tom. */
+.kpi {
+  --kpi-tone: var(--line-strong);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: var(--sp-4) var(--sp-5);
+  overflow: hidden;
+}
+
+.kpi::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: var(--sp-4);
+  bottom: var(--sp-4);
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--kpi-tone);
+}
+
+.kpi-label {
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted-c);
+  line-height: var(--lh-snug);
+}
+
+.kpi-value {
+  font-family: var(--font-ui);
+  font-size: var(--fs-24);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.kpi-value.sm {
+  font-size: var(--fs-18);
+}
+
+.kpi-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: var(--fs-12);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 600;
+}
+
+.kpi-delta.up {
+  color: var(--pos);
+}
+
+.kpi-delta.down {
+  color: var(--neg);
+}
+
+.kpi-delta.flat {
+  color: var(--text-muted-c);
+}
+
+.kpi.accent {
+  --kpi-tone: var(--accent-c);
+}
+
+.kpi.pos {
+  --kpi-tone: var(--pos);
+}
+
+.kpi.neg {
+  --kpi-tone: var(--neg);
+}
+
+.kpi.warn {
+  --kpi-tone: var(--warn);
+}
+
+.kpi.pos .kpi-value.toned {
+  color: var(--pos);
+}
+
+.kpi.neg .kpi-value.toned {
+  color: var(--neg);
+}
+
+/* —— Gráficos ——————————————————————————————————————————————————————— */
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-6);
+}
+
+.chart-panel {
+  padding: var(--sp-5);
+  min-height: 300px;
+  min-width: 0;
+}
+
+.chart-panel h3 {
+  font-family: var(--font-ui);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  letter-spacing: 0;
+  margin-bottom: var(--sp-4);
+}
+
+.chart-panel.full {
+  grid-column: 1 / -1;
+}
+
+.chart-note {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+/* Tooltip de gráfico: vidro, valores tabulares. */
+.chart-tooltip {
+  min-width: 160px;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--overlay-bg-strong);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-sm);
+  box-shadow: var(--elev-2), var(--overlay-edge);
+  font-size: var(--fs-12);
+  color: var(--text-default);
+}
+
+.chart-tooltip-title {
+  margin-bottom: 4px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.chart-tooltip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-tooltip-row > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted-c);
+}
+
+.chart-tooltip-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+@media (max-width: 1100px) {
+    .kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kpi-row.cols-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+    .kpi-row,
+  .kpi-row.cols-3 {
+    grid-template-columns: 1fr;
+  }
+
+  /* Contagens curtas: duas por linha ainda leem bem. */
+  .kpi-row.cols-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+    .kpi-value {
+    font-size: var(--fs-20);
+  }
+}
+
+/* Variação em linha (dentro de blocos e tabelas) */
+.delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.delta-label {
+  color: var(--text-faint);
+}

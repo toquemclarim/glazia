@@ -1,26 +1,37 @@
 import {
   Check,
-  Copy,
-  Eye,
-  EyeOff,
-  Loader2,
   Lock,
+  MailCheck,
   Plus,
+  RotateCw,
   UserCog,
   UserMinus,
   UserPlus,
-  Users,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from 'react'
+import { PermissoesGrade } from '../components/PermissoesGrade'
 import { PlanUpsellModal } from '../components/PlanUpsellModal'
 import { useApp } from '../context/AppContext'
 import {
   alterarAtivoUsuarioEquipe,
-  criarUsuarioEquipe,
+  convidarUsuarioEquipe,
   listarEquipe,
+  reenviarConviteEquipe,
 } from '../services/api'
 import type { Cargo, CargoConvidavel, UsuarioEquipe } from '../types'
+import { mensagemErro } from '../utils/erro'
+import { EmptyState } from '../components/ui/EmptyState'
+import { GlaziaSpinner } from '../components/ui/GlaziaSpinner'
+import { KpiCard } from '../components/ui/KpiCard'
+import { PageHeader } from '../components/ui/PageHeader'
+import { StatusBadge } from '../components/ui/StatusBadge'
 
 const CARGOS_CONVITE: Array<{
   value: CargoConvidavel
@@ -40,51 +51,34 @@ const LABEL_CARGO: Record<Cargo, string> = {
   PLATFORM: 'Platform',
 }
 
-function gerarSenhaTemporaria() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
-  let out = ''
-  for (let i = 0; i < 10; i += 1) {
-    out += chars[Math.floor(Math.random() * chars.length)]
-  }
-  return out
-}
-
-type CredencialCriada = {
-  email: string
-  senha: string
-  nome: string
-  cargo: CargoConvidavel
-}
-
 export function Equipe() {
-  const { usuario, plano } = useApp()
+  const { usuario, plano, permissao } = useApp()
+  const podeEditar = permissao('equipe') === 'editar'
   const [itens, setItens] = useState<UsuarioEquipe[]>([])
   const [loading, setLoading] = useState(true)
   const [upsell, setUpsell] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
   const [acaoId, setAcaoId] = useState<string | null>(null)
 
   const [modalCriar, setModalCriar] = useState(false)
   const [nome, setNome] = useState('')
   const [email, setEmail] = useState('')
   const [cargo, setCargo] = useState<CargoConvidavel>('ADM')
-  const [senhaTemp, setSenhaTemp] = useState(() => gerarSenhaTemporaria())
-  const [showSenha, setShowSenha] = useState(true)
   const [salvando, setSalvando] = useState(false)
   const [erroForm, setErroForm] = useState<string | null>(null)
-
   const [confirmDesativar, setConfirmDesativar] =
     useState<UsuarioEquipe | null>(null)
-  const [credencial, setCredencial] = useState<CredencialCriada | null>(null)
-  const [copiado, setCopiado] = useState(false)
+  const [conviteEnviado, setConviteEnviado] = useState<{
+    nome: string
+    email: string
+  } | null>(null)
 
   const ativos = useMemo(() => itens.filter((u) => u.ativo).length, [itens])
   const podeNovoUsuario =
     plano.maxUsuarios == null || ativos < plano.maxUsuarios
   const limiteLabel =
-    plano.maxUsuarios == null
-      ? 'Ilimitados'
-      : `${ativos}/${plano.maxUsuarios}`
+    plano.maxUsuarios == null ? 'Ilimitados' : `${ativos}/${plano.maxUsuarios}`
 
   const carregar = useCallback(async () => {
     setErro(null)
@@ -92,11 +86,7 @@ export function Equipe() {
     try {
       setItens(await listarEquipe())
     } catch (cause) {
-      setErro(
-        cause instanceof Error
-          ? cause.message
-          : 'Não foi possível carregar a equipe',
-      )
+      setErro(mensagemErro(cause, 'Não foi possível carregar a equipe'))
     } finally {
       setLoading(false)
     }
@@ -116,8 +106,6 @@ export function Equipe() {
     setNome('')
     setEmail('')
     setCargo('ADM')
-    setSenhaTemp(gerarSenhaTemporaria())
-    setShowSenha(true)
   }
 
   const fecharCriar = () => {
@@ -131,29 +119,35 @@ export function Equipe() {
     setErroForm(null)
     setSalvando(true)
     try {
-      const res = await criarUsuarioEquipe({
+      const res = await convidarUsuarioEquipe({
         email: email.trim(),
         nomeCompleto: nome.trim(),
         cargo,
-        senhaTemporaria: senhaTemp,
       })
       setModalCriar(false)
-      setCredencial({
-        email: res.usuario.email,
-        senha: res.senhaTemporaria,
+      setConviteEnviado({
         nome: res.usuario.nomeCompleto,
-        cargo,
+        email: res.conviteEnviadoPara,
       })
-      setCopiado(false)
       await carregar()
     } catch (cause) {
-      setErroForm(
-        cause instanceof Error
-          ? cause.message
-          : 'Não foi possível criar o usuário',
-      )
+      setErroForm(mensagemErro(cause, 'Não foi possível enviar o convite'))
     } finally {
       setSalvando(false)
+    }
+  }
+
+  const reenviar = async (item: UsuarioEquipe) => {
+    setAcaoId(item.idUser)
+    setErro(null)
+    setAviso(null)
+    try {
+      const res = await reenviarConviteEquipe(item.idUser)
+      setAviso(`Enviamos um novo convite para ${res.conviteEnviadoPara}.`)
+    } catch (cause) {
+      setErro(mensagemErro(cause, 'Não foi possível reenviar o convite'))
+    } finally {
+      setAcaoId(null)
     }
   }
 
@@ -161,6 +155,7 @@ export function Equipe() {
     if (!confirmDesativar) return
     setAcaoId(confirmDesativar.idUser)
     setErro(null)
+    setAviso(null)
     try {
       const updated = await alterarAtivoUsuarioEquipe(
         confirmDesativar.idUser,
@@ -171,11 +166,7 @@ export function Equipe() {
       )
       setConfirmDesativar(null)
     } catch (cause) {
-      setErro(
-        cause instanceof Error
-          ? cause.message
-          : 'Não foi possível desativar o usuário',
-      )
+      setErro(mensagemErro(cause, 'Não foi possível desativar o usuário'))
     } finally {
       setAcaoId(null)
     }
@@ -188,92 +179,67 @@ export function Equipe() {
     }
     setAcaoId(item.idUser)
     setErro(null)
+    setAviso(null)
     try {
       const updated = await alterarAtivoUsuarioEquipe(item.idUser, true)
       setItens((prev) =>
         prev.map((u) => (u.idUser === updated.idUser ? updated : u)),
       )
     } catch (cause) {
-      setErro(
-        cause instanceof Error
-          ? cause.message
-          : 'Não foi possível ativar o usuário',
-      )
+      setErro(mensagemErro(cause, 'Não foi possível ativar o usuário'))
     } finally {
       setAcaoId(null)
     }
   }
 
-  const copiarCredenciais = async () => {
-    if (!credencial) return
-    const texto = `Glazia — acesso\nNome: ${credencial.nome}\nCargo: ${LABEL_CARGO[credencial.cargo]}\nE-mail: ${credencial.email}\nSenha temporária: ${credencial.senha}\n\nPeça para trocar a senha em Configurações após o primeiro login.`
-    try {
-      await navigator.clipboard.writeText(texto)
-      setCopiado(true)
-      setTimeout(() => setCopiado(false), 2500)
-    } catch {
-      setCopiado(false)
-    }
-  }
-
   return (
     <div className="equipe-page">
-      <header className="df-intro fade-up">
-        <div>
-          <p className="section-title" style={{ marginBottom: '0.35rem' }}>
-            Acesso da empresa
-          </p>
-          <h2 className="lanc-title">Equipe</h2>
-          <p className="lanc-subtitle">
-            Convide ADM, Vendas ou Sócio com senha temporária. Só o Diretor
-            gerencia a equipe — e não é possível criar outro Diretor por aqui.
-            Plano {plano.label}: {limiteLabel} usuários ativos.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn btn-accent"
-          data-tour="equipe-novo"
-          onClick={abrirCriar}
-        >
-          {podeNovoUsuario ? <Plus size={16} /> : <Lock size={16} />}
-          Novo acesso
-        </button>
-      </header>
+      <PageHeader
+        eyebrow="Acesso da empresa"
+        title="Equipe"
+        description={`Convide ADM, Vendas ou Sócio por e-mail: cada pessoa cria a própria senha pelo link do convite. Plano ${plano.label}: ${limiteLabel} usuários ativos.`}
+        actions={
+          podeEditar && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              data-tour="equipe-novo"
+              onClick={abrirCriar}
+            >
+              {podeNovoUsuario ? <Plus size={16} /> : <Lock size={16} />}
+              Convidar pessoa
+            </button>
+          )
+        }
+      />
 
-      <div className="equipe-resumo fade-up">
-        <div className="equipe-resumo-item glass">
-          <span>Total</span>
-          <strong>{itens.length}</strong>
-        </div>
-        <div className="equipe-resumo-item glass">
-          <span>Ativos</span>
-          <strong>{ativos}</strong>
-        </div>
-        <div className="equipe-resumo-item glass">
-          <span>Inativos</span>
-          <strong>{itens.length - ativos}</strong>
-        </div>
+      <div className="kpi-row cols-3 fade-up">
+        <KpiCard label="Total" value={String(itens.length)} />
+        <KpiCard label="Ativos" value={String(ativos)} tone="pos" />
+        <KpiCard label="Inativos" value={String(itens.length - ativos)} />
       </div>
 
       {erro && <p className="lanc-error fade-up">{erro}</p>}
+      {aviso && (
+        <p className="notice fade-up" data-tone="pos" role="status">
+          <Check size={16} /> {aviso}
+        </p>
+      )}
 
       <section className="glass fade-up equipe-lista">
         {loading ? (
-          <div className="clientes-empty">
-            <Loader2 className="spin" size={22} />
-            Carregando equipe…
-          </div>
+          <p className="loading-inline">
+            <GlaziaSpinner size={18} /> Carregando equipe…
+          </p>
         ) : itens.length === 0 ? (
-          <div className="clientes-empty">
-            <Users size={28} />
-            <p>Nenhum usuário nesta empresa.</p>
-          </div>
+          <EmptyState title="Nenhum usuário nesta empresa." />
         ) : (
           <ul className="equipe-cards">
             {itens.map((item) => {
               const isSelf = item.idUser === usuario?.idUser
               const busy = acaoId === item.idUser
+              const pendente = item.ativo && item.convitePendente
+              const protegido = item.cargo === 'DIRETOR'
               return (
                 <li
                   key={item.idUser}
@@ -296,57 +262,72 @@ export function Equipe() {
                     <span className="equipe-cargo-pill">
                       {LABEL_CARGO[item.cargo]}
                     </span>
-                    <span
-                      className={`equipe-status${item.ativo ? ' on' : ''}`}
+                    <StatusBadge
+                      tone={pendente ? 'warn' : item.ativo ? 'pos' : 'neutral'}
                     >
-                      {item.ativo ? 'Ativo' : 'Inativo'}
-                    </span>
+                      {pendente
+                        ? 'Convite pendente'
+                        : item.ativo
+                          ? 'Ativo'
+                          : 'Inativo'}
+                    </StatusBadge>
                   </div>
 
-                  <div className="equipe-card-acoes">
-                    {item.ativo ? (
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
-                        disabled={busy || isSelf}
-                        title={
-                          isSelf
-                            ? 'Você não pode desativar a própria conta'
-                            : 'Desativar acesso'
-                        }
-                        onClick={() => setConfirmDesativar(item)}
-                      >
-                        {busy ? (
-                          <Loader2 className="spin" size={16} />
-                        ) : (
-                          <>
-                            <UserMinus size={16} /> Desativar
-                          </>
-                        )}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
-                        disabled={busy}
-                        onClick={() => void ativarUsuario(item)}
-                      >
-                        {busy ? (
-                          <Loader2 className="spin" size={16} />
-                        ) : (
-                          <>
-                            <UserPlus size={16} /> Ativar
-                          </>
-                        )}
-                      </button>
-                    )}
-                  </div>
+                  {podeEditar && !isSelf && !protegido && (
+                    <div className="equipe-card-acoes">
+                      {pendente && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          disabled={busy}
+                          title="O link do convite vale 1 hora"
+                          onClick={() => void reenviar(item)}
+                        >
+                          {busy ? (
+                            <GlaziaSpinner size={16} />
+                          ) : (
+                            <>
+                              <RotateCw size={16} /> Reenviar convite
+                            </>
+                          )}
+                        </button>
+                      )}
+                      {item.ativo ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          disabled={busy}
+                          title="Desativar acesso"
+                          onClick={() => setConfirmDesativar(item)}
+                        >
+                          <UserMinus size={16} /> Desativar
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          disabled={busy}
+                          onClick={() => void ativarUsuario(item)}
+                        >
+                          {busy ? (
+                            <GlaziaSpinner size={16} />
+                          ) : (
+                            <>
+                              <UserPlus size={16} /> Ativar
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </li>
               )
             })}
           </ul>
         )}
       </section>
+
+      {usuario?.podeConfigurarPermissoes && <PermissoesGrade />}
 
       {modalCriar && (
         <div
@@ -363,18 +344,18 @@ export function Equipe() {
             onSubmit={(e) => void criar(e)}
           >
             <div className="equipe-modal-head">
-              <div className="conta-card-head" style={{ margin: 0 }}>
-                <span className="conta-card-icon">
+              <div className="equipe-modal-title">
+                <span className="equipe-modal-icon" aria-hidden="true">
                   <UserCog size={18} />
                 </span>
                 <div>
-                  <h3 id="equipe-criar-title">Novo acesso</h3>
-                  <p>ADM, Vendas ou Sócio · senha temporária</p>
+                  <h3 id="equipe-criar-title">Convidar pessoa</h3>
+                  <p>Ela recebe um e-mail e cria a própria senha</p>
                 </div>
               </div>
               <button
                 type="button"
-                className="btn-icon"
+                className="btn-icon sm quiet"
                 onClick={fecharCriar}
                 aria-label="Fechar"
                 disabled={salvando}
@@ -396,7 +377,7 @@ export function Equipe() {
             </div>
 
             <div className="field">
-              <label htmlFor="eq-email">E-mail de login</label>
+              <label htmlFor="eq-email">E-mail</label>
               <input
                 id="eq-email"
                 type="email"
@@ -429,39 +410,6 @@ export function Equipe() {
               </div>
             </fieldset>
 
-            <div className="field">
-              <label htmlFor="eq-senha">Senha temporária</label>
-              <div className="conta-password-wrap">
-                <input
-                  id="eq-senha"
-                  type={showSenha ? 'text' : 'password'}
-                  value={senhaTemp}
-                  onChange={(e) => setSenhaTemp(e.target.value)}
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                />
-                <button
-                  type="button"
-                  className="conta-password-toggle"
-                  onClick={() => setShowSenha((v) => !v)}
-                  aria-label={showSenha ? 'Ocultar senha' : 'Mostrar senha'}
-                >
-                  {showSenha ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-              <button
-                type="button"
-                className="btn btn-ghost equipe-gerar-senha"
-                onClick={() => {
-                  setSenhaTemp(gerarSenhaTemporaria())
-                  setShowSenha(true)
-                }}
-              >
-                Gerar outra
-              </button>
-            </div>
-
             {erroForm && <p className="lanc-error">{erroForm}</p>}
 
             <div className="df-form-actions">
@@ -480,11 +428,11 @@ export function Equipe() {
               >
                 {salvando ? (
                   <>
-                    <Loader2 className="spin" size={16} /> Criando…
+                    <GlaziaSpinner size={16} /> Enviando…
                   </>
                 ) : (
                   <>
-                    <UserPlus size={16} /> Criar acesso
+                    <UserPlus size={16} /> Enviar convite
                   </>
                 )}
               </button>
@@ -505,8 +453,7 @@ export function Equipe() {
             <p>
               Tem certeza que deseja desativar{' '}
               <strong>{confirmDesativar.nomeCompleto}</strong> (
-              {confirmDesativar.email})? A sessão será bloqueada na próxima
-              requisição.
+              {confirmDesativar.email})? O acesso é bloqueado na hora.
             </p>
             <div className="df-form-actions">
               <button
@@ -519,13 +466,14 @@ export function Equipe() {
               </button>
               <button
                 type="button"
-                className="btn btn-accent"
+                className="btn btn-danger"
                 disabled={Boolean(acaoId)}
+                aria-busy={Boolean(acaoId) || undefined}
                 onClick={() => void confirmarDesativarUsuario()}
               >
                 {acaoId ? (
                   <>
-                    <Loader2 className="spin" size={16} /> Desativando…
+                    <GlaziaSpinner size={16} /> Desativando…
                   </>
                 ) : (
                   'Sim, desativar'
@@ -536,52 +484,33 @@ export function Equipe() {
         </div>
       )}
 
-      {credencial && (
+      {conviteEnviado && (
         <div className="df-drawer-backdrop" role="presentation">
           <div
-            className="df-confirm glass equipe-credencial-modal"
+            className="df-confirm glass"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="equipe-cred-title"
+            aria-labelledby="equipe-convite-title"
           >
-            <h3 id="equipe-cred-title">Acesso criado</h3>
+            <span className="df-confirm-icon" aria-hidden="true">
+              <MailCheck size={20} />
+            </span>
+            <h3 id="equipe-convite-title">Convite enviado</h3>
             <p>
-              Envie estas credenciais fora do Glazia (WhatsApp ou e-mail
-              pessoal). Elas não ficam salvas em texto puro no sistema.
+              Enviamos o convite de <strong>{conviteEnviado.nome}</strong> para{' '}
+              <strong>{conviteEnviado.email}</strong>. Pelo link, a pessoa cria
+              a própria senha e já entra no Glazia.
             </p>
-            <dl className="equipe-credencial-grid">
-              <div>
-                <dt>Nome</dt>
-                <dd>{credencial.nome}</dd>
-              </div>
-              <div>
-                <dt>Cargo</dt>
-                <dd>{LABEL_CARGO[credencial.cargo]}</dd>
-              </div>
-              <div>
-                <dt>E-mail</dt>
-                <dd>{credencial.email}</dd>
-              </div>
-              <div>
-                <dt>Senha temporária</dt>
-                <dd className="equipe-senha">{credencial.senha}</dd>
-              </div>
-            </dl>
+            <p className="df-confirm-note">
+              O link vale 1 hora. Se vencer, use “Reenviar convite” na lista.
+            </p>
             <div className="df-form-actions">
               <button
                 type="button"
-                className="btn btn-ghost"
-                onClick={() => setCredencial(null)}
-              >
-                Fechar
-              </button>
-              <button
-                type="button"
                 className="btn btn-accent"
-                onClick={() => void copiarCredenciais()}
+                onClick={() => setConviteEnviado(null)}
               >
-                {copiado ? <Check size={16} /> : <Copy size={16} />}
-                {copiado ? 'Copiado' : 'Copiar para enviar'}
+                Entendi
               </button>
             </div>
           </div>

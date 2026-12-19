@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Loader2,
   MinusCircle,
   Search,
   X,
@@ -29,6 +28,10 @@ import {
   formatDate,
   formatMonthLabel,
 } from '../utils/format'
+import { EmptyState } from '../components/ui/EmptyState'
+import { GlaziaSpinner } from '../components/ui/GlaziaSpinner'
+import { PageHeader } from '../components/ui/PageHeader'
+import { StatusBadge } from '../components/ui/StatusBadge'
 
 type VereditoNivel =
   | 'excelente'
@@ -274,18 +277,16 @@ export function AnaliseVendas() {
 
   return (
     <div className="av-page fade-up">
-      <header className="av-hero">
-        <p className="av-kicker">Controle por venda</p>
-        <h2 className="lanc-title">Análise de vendas</h2>
-        <p className="lanc-subtitle">
-          Pesquise pelo cliente, linha ou item — ou escolha o dia no calendário
-          para abrir o registro certo e ler a margem de cada peça.
-        </p>
-      </header>
+      <PageHeader
+        eyebrow="Controle por venda"
+        title="Análise de vendas"
+        description="Pesquise pelo cliente, linha ou item — ou escolha o dia no calendário para abrir o registro certo e ler a margem de cada peça."
+      />
 
-      <div className="av-search glass">
-        <Search size={18} />
+      <div className="av-search field-affix">
+        <Search size={16} className="affix" />
         <input
+          className="input"
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           placeholder="Buscar cliente, linha, produto ou observação…"
@@ -294,16 +295,20 @@ export function AnaliseVendas() {
         {busca && (
           <button
             type="button"
-            className="av-icon-btn"
+            className="btn-icon sm quiet av-search-clear"
             onClick={() => setBusca('')}
             aria-label="Limpar pesquisa"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         )}
       </div>
 
-      {erro && <p className="av-erro">{erro}</p>}
+      {erro && (
+        <div className="notice" data-tone="neg" role="alert">
+          {erro}
+        </div>
+      )}
 
       <div className="av-workspace">
         <aside className="av-browse">
@@ -311,7 +316,7 @@ export function AnaliseVendas() {
             <div className="av-cal-head">
               <button
                 type="button"
-                className="av-icon-btn"
+                className="btn-icon sm quiet"
                 onClick={() => setMes((m) => shiftMonth(m, -1))}
                 disabled={
                   !periodoVisivel(
@@ -321,7 +326,7 @@ export function AnaliseVendas() {
                 }
                 aria-label="Mês anterior"
               >
-                <ChevronLeft size={18} />
+                <ChevronLeft size={16} />
               </button>
               <div>
                 <strong>{capitalize(formatMonthLabel(mes))}</strong>
@@ -333,11 +338,11 @@ export function AnaliseVendas() {
               </div>
               <button
                 type="button"
-                className="av-icon-btn"
+                className="btn-icon sm quiet"
                 onClick={() => setMes((m) => shiftMonth(m, 1))}
                 aria-label="Próximo mês"
               >
-                <ChevronRight size={18} />
+                <ChevronRight size={16} />
               </button>
             </div>
 
@@ -416,8 +421,8 @@ export function AnaliseVendas() {
               </span>
             </div>
             {listaLoading ? (
-              <p className="av-muted">
-                <Loader2 className="spin" size={16} /> Carregando vendas…
+              <p className="loading-inline av-muted">
+                <GlaziaSpinner size={16} /> Carregando vendas…
               </p>
             ) : vendas.length === 0 ? (
               <p className="av-muted">
@@ -460,17 +465,14 @@ export function AnaliseVendas() {
 
         <section className="av-detail glass" aria-live="polite">
           {!selecionadaId ? (
-            <div className="av-empty">
-              <div className="av-empty-mark" aria-hidden="true" />
-              <h3>Escolha uma venda</h3>
-              <p>
-                Use a pesquisa ou o calendário à esquerda. Ao selecionar o
-                registro, as métricas de cada item aparecem aqui.
-              </p>
-            </div>
+            <EmptyState
+              className="av-empty"
+              title="Escolha uma venda"
+              description="Use a pesquisa ou o calendário à esquerda. Ao selecionar o registro, as métricas de cada item aparecem aqui."
+            />
           ) : detalheLoading || !detalhe ? (
-            <p className="av-muted">
-              <Loader2 className="spin" size={16} /> Abrindo a venda…
+            <p className="loading-inline av-muted">
+              <GlaziaSpinner size={16} /> Abrindo a venda…
             </p>
           ) : (
             <>
@@ -479,15 +481,21 @@ export function AnaliseVendas() {
                   <p className="av-kicker">Registro de {formatDate(detalhe.dataVenda)}</p>
                   <h3>{detalhe.cliente || 'Venda sem cliente'}</h3>
                 </div>
-                <span
-                  className={`av-badge ${detalhe.jaRecebido ? 'ok' : detalhe.recebimentoParcial ? 'partial' : 'wait'}`}
+                <StatusBadge
+                  tone={
+                    detalhe.jaRecebido
+                      ? 'pos'
+                      : detalhe.recebimentoParcial
+                        ? 'warn'
+                        : 'info'
+                  }
                 >
                   {detalhe.jaRecebido
                     ? 'Recebido'
                     : detalhe.recebimentoParcial
                       ? 'Parcial'
                       : 'A receber'}
-                </span>
+                </StatusBadge>
               </div>
 
               {detalhe.observacao && (
@@ -626,7 +634,7 @@ export function AnaliseVendas() {
                         <div className="av-margin-track" aria-hidden="true">
                           <span
                             className={v.nivel}
-                            style={{ width: `${barra}%` }}
+                            style={{ transform: `scaleX(${barra / 100})` }}
                           />
                         </div>
                       </div>

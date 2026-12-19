@@ -1,0 +1,352 @@
+/* ==========================================================================
+   Acesso — entrar, criar conta, definir senha, confirmação de e-mail.
+   Moldura (AuthShell): painel da marca + cartão do formulário.
+   ========================================================================== */
+
+.auth-shell {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(360px, 0.9fr) minmax(0, 1.1fr);
+  min-height: 100dvh;
+}
+
+/* —— Painel da marca ————————————————————————————————————————————————— */
+.auth-brand {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  padding: var(--sp-8) clamp(var(--sp-8), 5vw, 4.5rem);
+  background: var(--overlay-bg);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border-right: 1px solid var(--line-default);
+  overflow: hidden;
+}
+
+.auth-brand-top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.auth-brand-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  max-width: 440px;
+  margin-bottom: 12vh;
+}
+
+.auth-brand-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 2.6vw, 2.35rem);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: var(--tracking-display);
+  color: var(--text-strong);
+}
+
+.auth-brand-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line-subtle);
+}
+
+.auth-brand-list li {
+  position: relative;
+  padding: var(--sp-3) 0 var(--sp-3) var(--sp-5);
+  border-bottom: 1px solid var(--line-subtle);
+  font-size: var(--fs-14);
+  color: var(--text-muted-c);
+}
+
+.auth-brand-list li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 8px;
+  height: 2px;
+  background: var(--accent);
+}
+
+/* —— Área do formulário —————————————————————————————————————————————— */
+.auth-main {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-8) var(--sp-6);
+}
+
+.auth-theme {
+  position: absolute;
+  top: var(--sp-5);
+  right: var(--sp-5);
+  z-index: 2;
+}
+
+.auth-card {
+  width: min(400px, 100%);
+  animation: ui-enter var(--dur-3) var(--ease-glass) backwards;
+}
+
+.auth-card.wide {
+  width: min(560px, 100%);
+}
+
+/* A logo do cartão só aparece quando o painel da marca some. */
+.auth-card-logo {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-6);
+}
+
+/* —— Entrar ——————————————————————————————————————————————————————————— */
+.login-subhead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-6);
+}
+
+.login-subhead h1,
+.login-subhead h2,
+.confirme-email h2,
+.signup-title {
+  font-size: var(--fs-24);
+  line-height: var(--lh-tight);
+}
+
+.login-subhead p {
+  font-size: var(--fs-14);
+  line-height: var(--lh-base);
+  color: var(--text-muted-c);
+}
+
+/* Ícone acima do título (definir senha) */
+.login-subhead .confirme-email-icon {
+  margin-bottom: var(--sp-2);
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.login-form .btn-block {
+  margin-top: var(--sp-2);
+}
+
+.login-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.login-label-row > label {
+  font-size: var(--fs-12);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--text-muted-c);
+}
+
+.login-link {
+  font-size: var(--fs-12);
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.login-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.login-hint {
+  margin-top: var(--sp-6);
+  padding-top: var(--sp-5);
+  border-top: 1px solid var(--line-subtle);
+  text-align: center;
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+}
+
+.login-hint a,
+.signup-login a {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.login-version {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--sp-4);
+}
+
+.auth-secondary {
+  margin-top: var(--sp-3);
+}
+
+/* —— Criar conta ————————————————————————————————————————————————————— */
+.signup-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-5);
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+}
+
+.signup-back:hover {
+  color: var(--text-strong);
+}
+
+.signup-sub {
+  margin: var(--sp-2) 0 var(--sp-6);
+  font-size: var(--fs-14);
+  line-height: var(--lh-base);
+  color: var(--text-muted-c);
+}
+
+.signup-form {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.signup-group-title {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line-subtle);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted-c);
+}
+
+.signup-form > .signup-group-title:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.signup-row {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.signup-terms {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--sp-3);
+  align-items: start;
+  font-size: var(--fs-13);
+  line-height: var(--lh-snug);
+  color: var(--text-muted-c);
+}
+
+.signup-terms input {
+  margin-top: 1px;
+}
+
+.signup-login {
+  text-align: center;
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+}
+
+/* —— Confirmação de e-mail / link inválido ——————————————————————————— */
+.confirme-email {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.confirme-email p {
+  font-size: var(--fs-14);
+  line-height: var(--lh-base);
+  color: var(--text-muted-c);
+}
+
+.confirme-email strong {
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.confirme-email .btn {
+  width: 100%;
+}
+
+.confirme-email .btn:first-of-type {
+  margin-top: var(--sp-2);
+}
+
+.confirme-email-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft-c);
+  color: var(--accent);
+}
+
+.confirme-email-icon.aviso {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.confirme-email p.confirme-email-dica {
+  padding: var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--surface-sunken);
+  font-size: var(--fs-13);
+}
+
+@media (min-width: 640px) {
+  .signup-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .auth-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-brand {
+    display: none;
+  }
+
+  .auth-card-logo {
+    display: flex;
+  }
+
+  .auth-card {
+    padding: var(--sp-8) var(--sp-6);
+    background: var(--surface-base);
+    border: 1px solid var(--line-default);
+    border-radius: var(--r-lg);
+    box-shadow: var(--elev-2);
+  }
+}
+
+@media (max-width: 560px) {
+  .auth-main {
+    align-items: flex-start;
+    padding: calc(var(--sp-12) + var(--sp-6)) var(--sp-3) var(--sp-6);
+  }
+
+  .auth-card {
+    padding: var(--sp-6) var(--sp-5);
+  }
+}

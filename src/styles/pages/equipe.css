@@ -1,0 +1,429 @@
+/* ==========================================================================
+   Equipe — pessoas com acesso, convite e grade de permissões por cargo.
+   ========================================================================== */
+
+.equipe-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  max-width: 1000px;
+}
+
+.equipe-page .page-header,
+.equipe-page .kpi-row {
+  margin-bottom: 0;
+}
+
+/* —— Lista de pessoas: linhas densas ————————————————————————————————— */
+.equipe-lista {
+  padding: 0;
+  overflow: hidden;
+}
+
+.equipe-lista > .loading-inline {
+  padding: var(--sp-5);
+}
+
+.equipe-cards {
+  display: flex;
+  flex-direction: column;
+}
+
+.equipe-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--sp-4);
+  align-items: center;
+  min-height: 60px;
+  padding: var(--sp-3) var(--sp-5);
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.equipe-card + .equipe-card {
+  border-top: 1px solid var(--line-subtle);
+}
+
+.equipe-card:hover {
+  background: var(--state-hover);
+}
+
+.equipe-card.inativo .equipe-card-nome strong,
+.equipe-card.inativo .equipe-avatar {
+  color: var(--text-muted-c);
+}
+
+.equipe-card-main {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.equipe-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft-c);
+  color: var(--accent);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.equipe-card-nome {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.equipe-card-nome strong {
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.equipe-card-email {
+  margin-top: 1px;
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.equipe-card-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.equipe-cargo-pill {
+  min-width: 64px;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted-c);
+}
+
+.equipe-voce {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-xs);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  color: var(--text-faint);
+}
+
+.equipe-card-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-1);
+}
+
+/* —— Modal de convite ——————————————————————————————————————————————— */
+.equipe-modal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.equipe-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.equipe-modal-title {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+
+.equipe-modal-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft-c);
+  color: var(--accent);
+}
+
+.equipe-modal-title h3 {
+  font-size: var(--fs-18);
+}
+
+.equipe-modal-title p {
+  margin-top: 2px;
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+}
+
+.equipe-cargos {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.equipe-cargos legend {
+  margin-bottom: var(--sp-2);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  color: var(--text-muted-c);
+}
+
+.equipe-cargos-grid {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.equipe-cargo-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--sp-3);
+  row-gap: 2px;
+  padding: var(--sp-3);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
+}
+
+.equipe-cargo-option:hover {
+  border-color: var(--line-strong);
+}
+
+.equipe-cargo-option input {
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.equipe-cargo-option strong {
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.equipe-cargo-option span {
+  grid-column: 2;
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+.equipe-cargo-option.ativo {
+  border-color: var(--accent);
+  background: var(--state-selected);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* Ícone e nota em confirmações (convite enviado) */
+.df-confirm-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--pos-soft);
+  color: var(--pos);
+}
+
+.df-confirm p.df-confirm-note {
+  font-size: var(--fs-13);
+  color: var(--text-faint);
+}
+
+/* —— Grade de permissões ———————————————————————————————————————————— */
+.perm-grade {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+}
+
+.perm-grade > .conta-card-head {
+  padding-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.perm-tabela {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+
+.perm-linha {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(7.5rem, 1fr));
+  gap: var(--sp-3);
+  align-items: center;
+  padding: var(--sp-2) var(--sp-4);
+  border-top: 1px solid var(--line-subtle);
+}
+
+.perm-cabecalho {
+  border-top: 0;
+  padding-top: var(--sp-2);
+  padding-bottom: var(--sp-2);
+  background: var(--surface-sunken);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted-c);
+}
+
+.perm-modulo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.perm-modulo strong {
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.perm-modulo span {
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+.perm-celula {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.perm-celula select {
+  width: 100%;
+  height: var(--ctl-h-sm);
+  padding: 0 var(--sp-8) 0 var(--sp-2);
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-sm);
+  background-color: var(--field-bg);
+  font-size: var(--fs-13);
+  color: var(--text-strong);
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+
+.perm-celula select:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+
+.perm-celula select:focus {
+  border-color: var(--accent-c);
+  box-shadow: 0 0 0 3px var(--accent-soft-c);
+  outline: none;
+}
+
+.perm-celula.mudou select {
+  border-color: var(--accent);
+  background-color: var(--state-selected);
+}
+
+.perm-celula.fora-padrao::after,
+.perm-ponto {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-full);
+  background: var(--accent);
+}
+
+.perm-celula.fora-padrao::after {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+}
+
+.perm-ponto {
+  display: inline-block;
+  margin-right: var(--sp-1);
+  vertical-align: middle;
+}
+
+.perm-cargo {
+  display: none;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  color: var(--text-faint);
+}
+
+.perm-legenda {
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+.perm-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line-subtle);
+}
+
+.perm-confirmar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-13);
+}
+
+@media (max-width: 720px) {
+  .equipe-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--sp-3) var(--sp-4);
+  }
+
+  .equipe-card-acoes {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .perm-cabecalho {
+    display: none;
+  }
+
+  .perm-linha {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .perm-cabecalho + .perm-linha {
+    border-top: 0;
+  }
+
+  .perm-modulo {
+    grid-column: 1 / -1;
+  }
+
+  .perm-cargo {
+    display: block;
+  }
+
+  .perm-acoes .btn,
+  .perm-confirmar .btn {
+    flex: 1 1 100%;
+  }
+}

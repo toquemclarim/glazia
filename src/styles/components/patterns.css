@@ -1,0 +1,265 @@
+/* ==========================================================================
+   Padrões de página — cabeçalho, barra de filtros, estado vazio, avisos.
+   ========================================================================== */
+
+/* —— Cabeçalho de página ———————————————————————————————————————————— */
+.page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4) var(--sp-6);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-5);
+}
+
+.page-header-text {
+  min-width: 0;
+  max-width: 72ch;
+}
+
+.page-header-eyebrow {
+  display: block;
+  margin-bottom: var(--sp-1);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-c);
+}
+
+.page-header h1,
+.page-header h2 {
+  font-size: var(--fs-24);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.page-header p {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+  line-height: var(--lh-snug);
+}
+
+.page-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+/* —— Barra de filtros ——————————————————————————————————————————————— */
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-5);
+}
+
+.toolbar.panel,
+.toolbar.boxed {
+  padding: var(--sp-3);
+  background: var(--surface-base);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-md);
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.month-select {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.month-select select {
+  width: auto;
+  min-width: 180px;
+}
+
+/* —— Estado vazio ——————————————————————————————————————————————————— */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding: var(--sp-10) var(--sp-6);
+  text-align: center;
+  color: var(--text-muted-c);
+}
+
+.empty-state .gm {
+  margin-bottom: var(--sp-2);
+}
+
+.empty-state h3,
+.empty-state strong {
+  font-family: var(--font-ui);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--text-strong);
+}
+
+.empty-state p {
+  max-width: 44ch;
+  font-size: var(--fs-13);
+  line-height: var(--lh-snug);
+}
+
+.empty-state .btn {
+  margin-top: var(--sp-3);
+}
+
+.empty-state.compact {
+  padding: var(--sp-6) var(--sp-4);
+}
+
+/* —— Cabeçalho de painel (legado) ——————————————————————————————————— */
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-4);
+  flex-wrap: wrap;
+}
+
+.panel-header h2 {
+  font-family: var(--font-ui);
+  font-size: var(--fs-15);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* —— Aviso em linha ————————————————————————————————————————————————— */
+.notice,
+.lanc-error,
+.conta-ok {
+  --tone: var(--info);
+  --tone-bg: var(--info-soft);
+  --tone-line: var(--info-line);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--tone-line);
+  border-left: 2px solid var(--tone);
+  border-radius: var(--r-sm);
+  background: var(--tone-bg);
+  font-size: var(--fs-13);
+  color: var(--text-default);
+}
+
+.notice > svg {
+  color: var(--tone);
+  margin-top: 2px;
+}
+
+.notice[data-tone='pos'],
+.conta-ok {
+  --tone: var(--pos);
+  --tone-bg: var(--pos-soft);
+  --tone-line: var(--pos-line);
+}
+
+.notice[data-tone='neg'],
+.lanc-error {
+  --tone: var(--neg);
+  --tone-bg: var(--neg-soft);
+  --tone-line: var(--neg-line);
+}
+
+.notice[data-tone='warn'] {
+  --tone: var(--warn);
+  --tone-bg: var(--warn-soft);
+  --tone-line: var(--warn-line);
+}
+
+/* —— Selo de ambiente (Platform Ops) ————————————————————————————————— */
+.env-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--info-line);
+  border-radius: var(--r-xs);
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* —— Cabeçalho de cartão com ícone (Conta, Permissões) ———————————————— */
+.conta-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+
+.conta-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft-c);
+  color: var(--accent);
+}
+
+.conta-card-icon.mail {
+  background: var(--pos-soft);
+  color: var(--pos);
+}
+
+.conta-card-head h3 {
+  font-size: var(--fs-16);
+}
+
+.conta-card-head p {
+  margin-top: 2px;
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+}
+
+/* —— Utilitários de texto ——————————————————————————————————————————— */
+.text-muted {
+  color: var(--text-muted-c);
+}
+
+.text-faint {
+  color: var(--text-faint);
+}
+
+.text-pos {
+  color: var(--pos);
+}
+
+.text-neg {
+  color: var(--neg);
+}
+
+.text-sm {
+  font-size: var(--fs-12);
+}
+
+.text-center {
+  text-align: center;
+}
+
+.text-right {
+  text-align: right;
+}

@@ -1,7 +1,8 @@
-import { Loader2 } from 'lucide-react'
+
 import { useState } from 'react'
 import { useApp } from '../context/AppContext'
 import { informarSaldoCaixaInicial } from '../services/api'
+import { GlaziaSpinner } from './ui/GlaziaSpinner'
 
 const CHAVE = 'glazia.saldoInicialAdiado'
 
@@ -35,7 +36,7 @@ function lerValor(texto: string): number | null {
 }
 
 export function SaldoInicialPopup() {
-  const { usuario, atualizarUsuario } = useApp()
+  const { usuario, atualizarUsuario, podeEditarCaixa } = useApp()
   const [adiado, setAdiado] = useState(
     () => sessionStorage.getItem(CHAVE) === '1',
   )
@@ -45,7 +46,8 @@ export function SaldoInicialPopup() {
 
   const inicio = usuario?.analiseInicio
   const mostrar =
-    usuario?.cargo === 'DIRETOR' &&
+    usuario != null &&
+    podeEditarCaixa &&
     Boolean(inicio) &&
     usuario.saldoCaixaInicial == null &&
     !adiado
@@ -94,7 +96,7 @@ export function SaldoInicialPopup() {
           entradas e às saídas de novembro em diante. O lucro do mês continua
           sendo só o que foi vendido e gasto a partir dessa data.
         </p>
-        <div className="field" style={{ marginBottom: '0.75rem' }}>
+        <div className="field df-confirm-field">
           <label htmlFor="saldo-caixa-inicial">Saldo de caixa em {curta}</label>
           <input
             id="saldo-caixa-inicial"
@@ -110,7 +112,7 @@ export function SaldoInicialPopup() {
               if (event.key === 'Enter') void confirmar()
             }}
           />
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+          <p className="field-hint">
             Banco mais dinheiro em mãos, antes das vendas e dos pagamentos de
             novembro.
           </p>
@@ -136,7 +138,7 @@ export function SaldoInicialPopup() {
           >
             {salvando ? (
               <>
-                <Loader2 className="spin" size={16} /> Guardando…
+                <GlaziaSpinner size={16} /> Guardando…
               </>
             ) : (
               'Usar este saldo'

@@ -18,6 +18,8 @@ import {
   sqlDataVisivel,
   sqlFluxoVisivel,
   dataVisivel,
+  hojeBrasil,
+  validarDataPagamento,
   type PeriodoMes,
 } from '../periodo/periodo';
 
@@ -32,7 +34,10 @@ function textoAmigavelFinanceiro(
   }
 
   let texto = descricao
-    .replace(/\bRecebimento previsto da venda\s+\S+/gi, 'Recebimento previsto de venda')
+    .replace(
+      /\bRecebimento previsto da venda\s+\S+/gi,
+      'Recebimento previsto de venda',
+    )
     .replace(/\bVenda\s+(vnd_|vit_|flx_)[a-zA-Z0-9]+/gi, 'Venda')
     .replace(/\b(vnd_|vit_|flx_|ctl_|custo_cat_|pc_)[a-zA-Z0-9_-]+/gi, '')
     .replace(/\s{2,}/g, ' ')
@@ -1215,6 +1220,7 @@ export class AnalyticsService {
     auth: AuthContext,
     idTransacao: string,
     valorRecebido?: number,
+    dataRecebimento?: string,
   ) {
     // RBAC validado no controller (assertDiretoria).
 
@@ -1275,10 +1281,14 @@ export class AnalyticsService {
 
     const status = (parcela.status_financeiro ?? '').toUpperCase();
     if (['RECEBIDO', 'REALIZADO', 'PAGO'].includes(status)) {
-      throw new BadRequestException('Esta parcela já foi marcada como recebida');
+      throw new BadRequestException(
+        'Esta parcela já foi marcada como recebida',
+      );
     }
     if (status === 'CANCELADO') {
-      throw new BadRequestException('Não é possível receber uma parcela cancelada');
+      throw new BadRequestException(
+        'Não é possível receber uma parcela cancelada',
+      );
     }
 
     const previsto = roundMoney(Number(parcela.valor_previsto));
@@ -1293,7 +1303,16 @@ export class AnalyticsService {
       );
     }
 
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = validarDataPagamento(
+      dataRecebimento,
+      hojeBrasil(),
+      recorte.analiseInicio,
+    );
+    if (parcela.data_venda && hoje < String(parcela.data_venda).slice(0, 10)) {
+      throw new BadRequestException(
+        'A data do recebimento não pode ser anterior à venda',
+      );
+    }
     const quitaTudo = pago >= previsto - 0.001;
     const restante = quitaTudo ? 0 : roundMoney(previsto - pago);
     const clienteNome = parcela.cliente?.trim() || null;
@@ -1357,9 +1376,10 @@ export class AnalyticsService {
       competencia: parcela.data_vencimento,
       valorRecebido: pago,
       valorPendente: restante,
-      mensagem: restante > 0
-        ? `Recebimento de ${pago.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} confirmado em ${dataBr}. Ficam ${restante.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} a receber.`
-        : `Recebimento confirmado em ${dataBr} — entra no caixa do mês`,
+      mensagem:
+        restante > 0
+          ? `Recebimento de ${pago.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} confirmado em ${dataBr}. Ficam ${restante.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} a receber.`
+          : `Recebimento confirmado em ${dataBr} — entra no caixa do mês`,
     };
   }
 

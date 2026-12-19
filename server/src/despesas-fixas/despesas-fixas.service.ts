@@ -7,17 +7,19 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import type { AuthContext } from '../auth/auth-context';
-import { assertDiretoria } from '../auth/roles';
 import { DatabaseService, type Queryable } from '../database/database.service';
 import {
   carregarDiaInicioPeriodo,
   carregarRecorteAnalise,
   dataVencimentoNoPeriodo,
+  hojeBrasil,
+  instanteDoDia,
   mesAtualComercial,
   nextMonth,
   normalizarDiaInicio,
   periodoDoMes,
   sqlDataVisivel,
+  validarDataPagamento,
 } from '../periodo/periodo';
 import {
   CATEGORIAS_CUSTO_FIXO,
@@ -48,6 +50,17 @@ const CAMPOS = `
   valor_mensal, dia_vencimento, data_inicio, data_fim, ativo, observacao
 `;
 
+const STATUS_EM_ABERTO = new Set(['PREVISTO', 'PENDENTE', 'ABERTO', 'VENCIDO']);
+
+/** Vencimentos que o retroativo lança como pagos: [início da análise, hoje). */
+export function datasRetroativas(
+  vencimentos: string[],
+  inicio: string,
+  hoje: string,
+): string[] {
+  return vencimentos.filter((d) => d >= inicio && d < hoje);
+}
+
 /** Meses à frente gerados no fluxo quando o custo não tem término. */
 const HORIZONTE_MESES_SEM_FIM = 18;
 
@@ -72,17 +85,9 @@ export class DespesasFixasService implements OnModuleInit {
     return this.db.table('cad_despesa_fixa');
   }
 
-  private assertDiretoria(auth: AuthContext) {
-    assertDiretoria(auth);
-  }
-
+  /** O mesmo "hoje" em todo o serviço: rotina, previsões, retroativo e pagamento. */
   private hojeBrasil(): string {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/Sao_Paulo',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date());
+    return hojeBrasil();
   }
 
   /** Uma vez por dia: no dia de corte de cada empresa, abre o período comercial. */
@@ -149,7 +154,11 @@ export class DespesasFixasService implements OnModuleInit {
         )
         SELECT count(*)::int AS n FROM u
       `,
-        { empresaId: empresa.id_empresa, hoje, analiseInicio: empresa.analise_inicio },
+        {
+          empresaId: empresa.id_empresa,
+          hoje,
+          analiseInicio: empresa.analise_inicio,
+        },
       );
       vencidas += row?.n ?? 0;
       criadas += await this.garantirParcelasMesAtual(empresa.id_empresa);
@@ -182,8 +191,7 @@ export class DespesasFixasService implements OnModuleInit {
   }
 
   private instanteDoDia(ymd: string): Date {
-    const [year, month, day] = ymd.split('-').map(Number);
-    return new Date(Date.UTC(year, month - 1, day, 12));
+    return instanteDoDia(ymd);
   }
 
   /** Cria a parcela que falta na janela comercial, sem mexer nas que já existem. */
@@ -274,7 +282,6 @@ export class DespesasFixasService implements OnModuleInit {
   }
 
   async listar(auth: AuthContext) {
-    assertDiretoria(auth);
     await this.garantirParcelasMesAtual(auth.empresaId);
     void this.talvezRodarInicioMes();
     const diaInicio = await carregarDiaInicioPeriodo(this.db, auth.empresaId);
@@ -356,7 +363,12 @@ export class DespesasFixasService implements OnModuleInit {
       WHERE d.id_empresa = @empresaId AND d.ativo = TRUE
       ORDER BY d.valor_mensal DESC, d.descricao
     `,
-      { empresaId: auth.empresaId, mesInicio: periodo.mesInicio, mesFim: periodo.mesFim, analiseInicio: recorte.analiseInicio },
+      {
+        empresaId: auth.empresaId,
+        mesInicio: periodo.mesInicio,
+        mesFim: periodo.mesFim,
+        analiseInicio: recorte.analiseInicio,
+      },
     );
 
     const itens = rows.map((r) => {
@@ -396,7 +408,6 @@ export class DespesasFixasService implements OnModuleInit {
 
   /** Contas fixas vencidas em aberto + a vencer nos próximos N dias. */
   async proximosVencimentos(auth: AuthContext, dias = 5) {
-    assertDiretoria(auth);
     await this.garantirParcelasMesAtual(auth.empresaId);
     const recorte = await carregarRecorteAnalise(this.db, auth.empresaId);
     const hoje = this.hojeBrasil();
@@ -459,7 +470,6 @@ export class DespesasFixasService implements OnModuleInit {
   }
 
   async historicoPagamentos(auth: AuthContext, idDespesa: string) {
-    assertDiretoria(auth);
     const [despesa] = await this.db.query<DespesaRow>(
       `
       SELECT ${CAMPOS}
@@ -490,7 +500,11 @@ export class DespesasFixasService implements OnModuleInit {
         AND ${sqlDataVisivel('competencia')}
       ORDER BY data_pagamento DESC, criado_em DESC
     `,
-      { empresaId: auth.empresaId, id: idDespesa, analiseInicio: recorte.analiseInicio },
+      {
+        empresaId: auth.empresaId,
+        id: idDespesa,
+        analiseInicio: recorte.analiseInicio,
+      },
     );
 
     return {
@@ -515,9 +529,15 @@ export class DespesasFixasService implements OnModuleInit {
     auth: AuthContext,
     idDespesa: string,
     idTransacao?: string,
+    dataPagamento?: string,
   ) {
-    this.assertDiretoria(auth);
-
+    const hojeBr = this.hojeBrasil();
+    const recorteAntes = await carregarRecorteAnalise(this.db, auth.empresaId);
+    const pagoEm = validarDataPagamento(
+      dataPagamento,
+      hojeBr,
+      recorteAntes.analiseInicio,
+    );
     return this.db.transaction(async (tx) => {
       const [despesa] = await tx.query<DespesaRow>(
         `
@@ -530,7 +550,7 @@ export class DespesasFixasService implements OnModuleInit {
       );
       if (!despesa) throw new NotFoundException('Custo fixo não encontrado');
 
-      const recorte = await carregarRecorteAnalise(this.db, auth.empresaId);
+      const recorte = recorteAntes;
       const [parcela] = await tx.query<{
         id_transacao: string;
         data_vencimento: string;
@@ -547,7 +567,11 @@ export class DespesasFixasService implements OnModuleInit {
         ORDER BY data_vencimento, id_transacao
         LIMIT 1
       `,
-        { empresaId: auth.empresaId, id: idDespesa, analiseInicio: recorte.analiseInicio },
+        {
+          empresaId: auth.empresaId,
+          id: idDespesa,
+          analiseInicio: recorte.analiseInicio,
+        },
       );
 
       if (!parcela) {
@@ -562,7 +586,7 @@ export class DespesasFixasService implements OnModuleInit {
         );
       }
 
-      const hoje = new Date().toISOString().slice(0, 10);
+      const hoje = pagoEm;
       const idPagamento = `pag_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
 
       const updated = await tx.query<{ id_transacao: string }>(
@@ -637,8 +661,7 @@ export class DespesasFixasService implements OnModuleInit {
    * Usado no provisionamento Platform Ops.
    */
   async seedTemplateVidracaria(auth: AuthContext) {
-    this.assertDiretoria(auth);
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = this.hojeBrasil();
     const templates: CriarDespesaFixaDto[] = [
       {
         descricao: 'Aluguel do galpão',
@@ -692,7 +715,6 @@ export class DespesasFixasService implements OnModuleInit {
   }
 
   async criar(auth: AuthContext, dto: CriarDespesaFixaDto) {
-    this.assertDiretoria(auth);
     this.validarVigencia(dto.semTermino, dto.dataInicio, dto.dataFim);
 
     const cat = getCategoriaCustoFixo(dto.categoriaId);
@@ -712,7 +734,7 @@ export class DespesasFixasService implements OnModuleInit {
     };
 
     // Cadastro e previsões no fluxo precisam nascer juntos.
-    await this.db.transaction(async (tx) => {
+    const retro = await this.db.transaction(async (tx) => {
       await this.ensurePlanoContas(tx, auth.empresaId, cat.id);
       await tx.insert(this.tabela, [
         {
@@ -722,17 +744,22 @@ export class DespesasFixasService implements OnModuleInit {
         },
       ]);
       await this.syncFluxoParaDespesa(tx, auth, row);
+      return dto.retroativoPago
+        ? this.lancarRetroativoPago(tx, auth, row)
+        : null;
     });
 
+    const final = retro?.despesa ?? row;
     return {
-      ...this.toDto(row),
-      mensagem: 'Custo fixo cadastrado e previsto no fluxo de caixa',
+      ...this.toDto(final),
+      parcelasRetroativasPagas: retro?.parcelas ?? 0,
+      mensagem: retro?.parcelas
+        ? `Custo fixo cadastrado · ${retro.parcelas} parcela(s) passada(s) lançada(s) como paga(s)`
+        : 'Custo fixo cadastrado e previsto no fluxo de caixa',
     };
   }
 
   async atualizar(auth: AuthContext, id: string, dto: AtualizarDespesaFixaDto) {
-    this.assertDiretoria(auth);
-
     return this.db.transaction(async (tx) => {
       const [atual] = await tx.query<DespesaRow>(
         `
@@ -794,17 +821,21 @@ export class DespesasFixasService implements OnModuleInit {
       );
 
       await this.syncFluxoParaDespesa(tx, auth, updated);
+      const retro = dto.retroativoPago
+        ? await this.lancarRetroativoPago(tx, auth, updated)
+        : null;
 
       return {
-        ...this.toDto(updated),
-        mensagem: 'Custo fixo atualizado',
+        ...this.toDto(retro?.despesa ?? updated),
+        parcelasRetroativasPagas: retro?.parcelas ?? 0,
+        mensagem: retro?.parcelas
+          ? `Custo fixo atualizado · ${retro.parcelas} parcela(s) passada(s) lançada(s) como paga(s)`
+          : 'Custo fixo atualizado',
       };
     });
   }
 
   async remover(auth: AuthContext, id: string) {
-    this.assertDiretoria(auth);
-
     return this.db.transaction(async (tx) => {
       const alteradas = await tx.update(
         this.tabela,
@@ -900,7 +931,7 @@ export class DespesasFixasService implements OnModuleInit {
     // Só regenera parcelas futuras — histórico (vencido/pago) permanece intacto.
     // Parcela futura já paga continua valendo: não recria a mesma data
     // (o índice fato_fluxo_despesa_venc_uk barraria a duplicata).
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = this.hojeBrasil();
     const ocupadas = await tx.query<{ data_vencimento: string }>(
       `
       SELECT data_vencimento::text AS data_vencimento
@@ -950,13 +981,179 @@ export class DespesasFixasService implements OnModuleInit {
     );
   }
 
+  /**
+   * A empresa começou a registrar numa data passada e já pagou esses meses:
+   * cada vencimento em [início da análise, hoje) fica PAGO no próprio dia.
+   * Parcela aberta nessa janela é quitada; data já paga não é recriada.
+   * O cadastro que começa depois do início da análise recua até ele.
+   */
+  private async lancarRetroativoPago(
+    tx: Queryable,
+    auth: AuthContext,
+    despesa: DespesaRow,
+  ): Promise<{ despesa: DespesaRow; parcelas: number }> {
+    const recorte = await carregarRecorteAnalise(
+      {
+        query: (sql, params) => tx.query(sql, params),
+        table: (n) => this.db.table(n),
+      },
+      auth.empresaId,
+    );
+    const inicio = recorte.analiseInicio;
+    const hoje = this.hojeBrasil();
+    if (!inicio || inicio >= hoje) return { despesa, parcelas: 0 };
+
+    let atual = despesa;
+    if (String(despesa.data_inicio).slice(0, 10) > inicio) {
+      atual = { ...despesa, data_inicio: inicio };
+      await tx.update(
+        this.tabela,
+        {
+          data_inicio: inicio,
+          id_usuario_alteracao: auth.userId,
+          alterado_em: new Date().toISOString(),
+        },
+        {
+          id_despesa_fixa: despesa.id_despesa_fixa,
+          id_empresa: auth.empresaId,
+        },
+      );
+    }
+
+    const datas = datasRetroativas(
+      this.gerarDatasVencimento(atual),
+      inicio,
+      hoje,
+    );
+    if (!datas.length) return { despesa: atual, parcelas: 0 };
+
+    const fluxo = this.db.table('fato_fluxo_caixa');
+    const existentes = await tx.query<{
+      id_transacao: string;
+      data_vencimento: string;
+      status_financeiro: string;
+      valor_previsto: number;
+    }>(
+      `
+      SELECT id_transacao, data_vencimento::text AS data_vencimento,
+             status_financeiro, valor_previsto
+      FROM ${fluxo}
+      WHERE id_empresa = @empresaId
+        AND id_despesa_fixa = @idDespesa
+        AND data_vencimento >= @inicio::date
+        AND data_vencimento < @hoje::date
+        AND UPPER(status_financeiro) <> 'CANCELADO'
+    `,
+      {
+        empresaId: auth.empresaId,
+        idDespesa: despesa.id_despesa_fixa,
+        inicio,
+        hoje,
+      },
+    );
+    const porData = new Map(
+      existentes.map((r) => [String(r.data_vencimento).slice(0, 10), r]),
+    );
+
+    const agora = new Date().toISOString();
+    let parcelas = 0;
+    for (const data of datas) {
+      const existente = porData.get(data);
+      let idTransacao: string;
+      let valor: number;
+      if (existente) {
+        if (!STATUS_EM_ABERTO.has(existente.status_financeiro.toUpperCase())) {
+          continue;
+        }
+        idTransacao = existente.id_transacao;
+        valor = Number(existente.valor_previsto);
+        await tx.query(
+          `
+          UPDATE ${fluxo}
+          SET status_financeiro = 'PAGO',
+              data_pagamento = data_vencimento,
+              valor_realizado = valor_previsto,
+              id_usuario_alteracao = @userId,
+              alterado_em = now()
+          WHERE id_transacao = @idTransacao AND id_empresa = @empresaId
+        `,
+          { idTransacao, empresaId: auth.empresaId, userId: auth.userId },
+        );
+      } else {
+        idTransacao = `flx_${randomUUID().replace(/-/g, '').slice(0, 18)}`;
+        valor = Number(atual.valor_mensal);
+        await tx.insert(fluxo, [
+          {
+            id_transacao: idTransacao,
+            id_empresa: auth.empresaId,
+            tipo_movimentacao: 'SAIDA',
+            id_plano_contas: atual.id_plano_contas,
+            id_projeto: null,
+            data_vencimento: data,
+            data_pagamento: data,
+            valor_previsto: valor,
+            valor_realizado: valor,
+            metodo_pagamento: null,
+            status_financeiro: 'PAGO',
+            data_competencia: data,
+            id_despesa_fixa: atual.id_despesa_fixa,
+            id_venda: null,
+            descricao: atual.descricao,
+            id_usuario_criacao: auth.userId,
+            criado_em: agora,
+            id_usuario_alteracao: null,
+            alterado_em: null,
+            origem: 'RETROATIVO',
+          },
+        ]);
+      }
+      await tx.query(
+        `
+        INSERT INTO ${this.db.table('hist_pagamento_despesa_fixa')} (
+          id_pagamento, id_empresa, id_despesa_fixa, id_transacao,
+          data_pagamento, competencia, valor_pago, id_usuario, observacao, criado_em
+        ) VALUES (
+          @idPagamento, @empresaId, @idDespesa, @idTransacao,
+          @data, @data, @valor, @userId, 'Lançado como pago no início dos registros', now()
+        )
+        ON CONFLICT (id_pagamento) DO NOTHING
+      `,
+        {
+          idPagamento: `pag_${randomUUID().replace(/-/g, '').slice(0, 16)}`,
+          empresaId: auth.empresaId,
+          idDespesa: atual.id_despesa_fixa,
+          idTransacao,
+          data,
+          valor,
+          userId: auth.userId,
+        },
+      );
+      parcelas += 1;
+    }
+
+    if (parcelas) {
+      this.logger.log(
+        `Retroativo: ${parcelas} parcela(s) paga(s) para ${atual.id_despesa_fixa} desde ${inicio}`,
+      );
+    }
+    return { despesa: atual, parcelas };
+  }
+
   /** Parcelas já vencidas ou pagas são histórico e não podem ser mexidas. */
   private async cancelarFluxoFuturo(
     tx: Queryable,
     empresaId: string,
     idDespesa: string,
   ) {
-    const recorte = await carregarRecorteAnalise(this.db, empresaId);
+    // Lê pela própria transação: pelo pool seria uma 2ª conexão presa
+    // enquanto a transação segura a 1ª (com o pool cheio, trava).
+    const recorte = await carregarRecorteAnalise(
+      {
+        query: (sql, params) => tx.query(sql, params),
+        table: (n) => this.db.table(n),
+      },
+      empresaId,
+    );
     await tx.query(
       `
       UPDATE ${this.db.table('fato_fluxo_caixa')}
@@ -964,13 +1161,14 @@ export class DespesasFixasService implements OnModuleInit {
           alterado_em = now()
       WHERE id_empresa = @empresaId
         AND id_despesa_fixa = @idDespesa
-        AND data_vencimento >= CURRENT_DATE
+        AND data_vencimento >= @hoje::date
         AND ${sqlDataVisivel('data_vencimento')}
         AND UPPER(status_financeiro) IN ('PREVISTO', 'PENDENTE')
     `,
       {
         empresaId,
         idDespesa,
+        hoje: this.hojeBrasil(),
         analiseInicio: recorte.analiseInicio,
       },
     );
