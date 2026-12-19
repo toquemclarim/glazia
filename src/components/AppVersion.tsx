@@ -1,4 +1,4 @@
-export const APP_VERSION = 'G2.3'
+export const APP_VERSION = 'G3.0'
 
 export function AppVersion({ className = '' }: { className?: string }) {
   return (
