@@ -10,6 +10,7 @@ import {
   carregarDiaInicioPeriodo,
   carregarRecorteAnalise,
   dataVisivel,
+  hojeBrasil,
   mesAtualComercial,
   periodoDoMes,
   sqlCustoVisivel,
@@ -283,12 +284,6 @@ export class LancamentosService {
     const idVenda = `vnd_${randomUUID().replace(/-/g, '')}`;
     const dataVenda = dto.dataVenda ?? todayIsoDate();
     await this.assertDataNoRecorte(auth.empresaId, dataVenda);
-    if (dto.dataPrevisaoRecebimento) {
-      await this.assertDataNoRecorte(
-        auth.empresaId,
-        dto.dataPrevisaoRecebimento,
-      );
-    }
     const agora = new Date().toISOString();
     const valorTotal = dto.itens.reduce(
       (acc, item) => acc + item.quantidade * item.valorUnitario,
@@ -399,25 +394,50 @@ export class LancamentosService {
       }
     }
     const valorPendente = roundMoney(valorTotalArred - valorSinal);
+    const hoje = hojeBrasil();
+    let dataPagamentoSinal: string | null = null;
+    if (houveSinal && valorSinal > 0) {
+      dataPagamentoSinal = dto.dataRecebimento ?? dataVenda;
+      if (dataPagamentoSinal > hoje) {
+        throw new BadRequestException(
+          'Recebimento não pode ser em data futura. Se ainda não foi pago, informe a data prevista.',
+        );
+      }
+      await this.assertDataNoRecorte(auth.empresaId, dataPagamentoSinal);
+    }
+    if (valorPendente > 0) {
+      if (!dto.dataPrevisaoRecebimento) {
+        throw new BadRequestException(
+          'Informe a previsão de recebimento do saldo',
+        );
+      }
+      await this.assertDataNoRecorte(
+        auth.empresaId,
+        dto.dataPrevisaoRecebimento,
+      );
+    }
 
     const fluxoRows: Record<string, unknown>[] = [];
-    if (houveSinal && valorSinal > 0) {
+    if (houveSinal && valorSinal > 0 && dataPagamentoSinal) {
       fluxoRows.push(
         this.linhaFluxoVenda({
           auth,
           idVenda,
           agora,
-          dataVencimento: dataVenda,
-          dataPagamento: dataVenda,
+          dataVencimento: dataPagamentoSinal,
+          dataPagamento: dataPagamentoSinal,
           dataCompetencia: dataVenda,
           valorPrevisto: valorSinal,
           valorRealizado: valorSinal,
           status: 'RECEBIDO',
-          descricao: `Sinal — ${cliente.nome}`,
+          descricao:
+            valorPendente > 0
+              ? `Sinal — ${cliente.nome}`
+              : `Recebimento — ${cliente.nome}`,
         }),
       );
     }
-    if (valorPendente > 0) {
+    if (valorPendente > 0 && dto.dataPrevisaoRecebimento) {
       fluxoRows.push(
         this.linhaFluxoVenda({
           auth,
@@ -467,7 +487,8 @@ export class LancamentosService {
       idCliente: dto.idCliente,
       cliente: cliente.nome,
       dataVenda,
-      dataPrevisaoRecebimento: dto.dataPrevisaoRecebimento,
+      dataPrevisaoRecebimento:
+        dto.dataPrevisaoRecebimento ?? dataPagamentoSinal ?? dataVenda,
       valorTotal,
       qtdItens: dto.itens.length,
       qtdGastos: custoRows.length,
@@ -979,6 +1000,12 @@ export class LancamentosService {
         );
       }
       const restante = roundMoney(valorTotalArred - jaRecebidoValor);
+      const previsaoSaldo = dto.dataPrevisaoRecebimento ?? '';
+      if (restante > 0 && !previsaoSaldo) {
+        throw new BadRequestException(
+          'Informe a previsão de recebimento do saldo',
+        );
+      }
       const descricaoAberto =
         jaRecebidoValor > 0
           ? `Saldo a receber — ${cliente.nome}`
@@ -1022,7 +1049,7 @@ export class LancamentosService {
             auth,
             idVenda,
             agora,
-            dataVencimento: dto.dataPrevisaoRecebimento,
+            dataVencimento: previsaoSaldo,
             dataPagamento: null,
             dataCompetencia: dataVenda,
             valorPrevisto: restante,
@@ -1045,7 +1072,7 @@ export class LancamentosService {
           WHERE id_transacao = @id AND id_empresa = @empresaId
         `,
           {
-            previsao: dto.dataPrevisaoRecebimento,
+            previsao: previsaoSaldo,
             restante,
             dataVenda,
             descricao: descricaoAberto,

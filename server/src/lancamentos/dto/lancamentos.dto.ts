@@ -101,15 +101,28 @@ export class CriarVendaDto {
   @Type(() => ItemVendaDto)
   itens!: ItemVendaDto[];
 
-  /** Previsão de recebimento (YYYY-MM-DD). */
+  /**
+   * Previsão do saldo em aberto (YYYY-MM-DD).
+   * Obrigatória quando ainda resta valor a receber; dispensada se o pagamento quita 100%.
+   */
+  @IsOptional()
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
-  dataPrevisaoRecebimento!: string;
+  dataPrevisaoRecebimento?: string;
 
   @IsOptional()
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   dataVenda?: string;
+
+  /**
+   * Dia em que o sinal/pagamento entrou no caixa (YYYY-MM-DD).
+   * Sem este campo, o sinal entra na data da venda. Não pode ser futura.
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  dataRecebimento?: string;
 
   @IsOptional()
   @IsString()
