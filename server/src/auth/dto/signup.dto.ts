@@ -50,10 +50,15 @@ export class SignupDto {
   @Equals(true, { message: 'É necessário aceitar os Termos de Uso' })
   aceitouTermos!: boolean;
 
-  /** Dia em que o mês da análise começa (1 = calendário). */
+  /**
+   * Dia em que o mês da análise começa (1 = calendário). O cadastro não
+   * pergunta mais: o Diretor escolhe no assistente de primeiro acesso.
+   * Sem valor, a empresa nasce no calendário comum (dia 1).
+   */
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(28)
-  diaInicioPeriodo!: number;
+  diaInicioPeriodo?: number;
 }

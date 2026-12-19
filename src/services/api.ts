@@ -142,7 +142,6 @@ export type SignupPayload = {
   senha: string
   confirmarSenha: string
   aceitouTermos: boolean
-  diaInicioPeriodo: number
 }
 
 /** A conta só entra depois de confirmar o e-mail (o Supabase manda o link). */
