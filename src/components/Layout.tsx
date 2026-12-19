@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Boxes,
   ChevronRight,
   House,
   LogOut,
@@ -44,6 +45,7 @@ const ROUTES: Record<string, { title: string; group: string }> = {
   '/analise-vendas': { title: 'Análise de vendas', group: 'Análise' },
   '/lancamentos': { title: 'Lançamentos', group: 'Operação' },
   '/clientes': { title: 'Clientes', group: 'Operação' },
+  '/estoque': { title: 'Estoque', group: 'Operação' },
   '/despesas': { title: 'Despesas fixas', group: 'Gestão' },
   '/equipe': { title: 'Equipe', group: 'Gestão' },
   '/conta': { title: 'Configurações da conta', group: 'Conta' },
@@ -56,6 +58,7 @@ const NAV_TOUR: Record<string, string> = {
   '/lancamentos': 'nav-lancamentos',
   '/despesas': 'nav-despesas',
   '/clientes': 'nav-clientes',
+  '/estoque': 'nav-estoque',
   '/equipe': 'nav-equipe',
 }
 
@@ -88,6 +91,7 @@ export function Layout({ children }: { children: ReactNode }) {
     podeAnalisar,
     podeGestaoFinanceira,
     podeGestaoEquipe,
+    podeEstoque,
   } = useApp()
   const { theme, toggle } = useTheme()
   const location = useLocation()
@@ -118,6 +122,14 @@ export function Layout({ children }: { children: ReactNode }) {
     if (podeOperar) {
       operacao.push({ path: '/lancamentos', label: 'Lançamentos', icon: PlusCircle })
     }
+    if (podeEstoque) {
+      operacao.push({
+        path: '/estoque',
+        label: 'Estoque',
+        icon: Boxes,
+        badge: 'Novo',
+      })
+    }
     if (podeClientes) {
       operacao.push({ path: '/clientes', label: 'Clientes', icon: Users })
     }
@@ -133,7 +145,14 @@ export function Layout({ children }: { children: ReactNode }) {
       { label: 'Operação', items: operacao },
       { label: 'Gestão', items: gestao },
     ].filter((g) => g.items.length > 0)
-  }, [podeOperar, podeClientes, podeAnalisar, podeGestaoFinanceira, podeGestaoEquipe])
+  }, [
+    podeOperar,
+    podeClientes,
+    podeAnalisar,
+    podeGestaoFinanceira,
+    podeGestaoEquipe,
+    podeEstoque,
+  ])
 
   useEffect(() => {
     return onTourAction((action) => {

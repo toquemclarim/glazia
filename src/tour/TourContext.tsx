@@ -83,6 +83,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
     podeGestaoEquipe,
     podeChat,
     podeExportar,
+    podeEstoque,
     plano,
   } = useApp()
   const [phase, setPhase] = useState<TourPhase>('idle')
@@ -100,6 +101,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
       podeGestaoEquipe,
       podeChat,
       podeExportar,
+      podeEstoque,
     }),
     [
       podeOperar,
@@ -108,6 +110,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
       podeGestaoEquipe,
       podeChat,
       podeExportar,
+      podeEstoque,
     ],
   )
 

@@ -32,6 +32,16 @@ export class GastoItemDto {
   @IsString()
   linha?: string | null;
 
+  /**
+   * COMPRA (padrão) = comprado para esta venda: sai do caixa na data da venda.
+   * ESTOQUE = material que já estava no estoque: o custo vem do estoque.
+   */
+  @IsOptional()
+  @IsIn(['COMPRA', 'ESTOQUE'])
+  origem?: 'COMPRA' | 'ESTOQUE';
+
+  /** Na origem ESTOQUE o valor é calculado pelo estoque. */
+  @ValidateIf((o: GastoItemDto) => o.origem !== 'ESTOQUE')
   @IsNumber()
   @Min(0.01)
   valor!: number;
@@ -40,9 +50,19 @@ export class GastoItemDto {
   @Min(0.0001)
   quantidade!: number;
 
+  @ValidateIf((o: GastoItemDto) => o.origem !== 'ESTOQUE')
   @IsNumber()
   @Min(0)
   valorUnitario!: number;
+
+  /**
+   * ESTOQUE sem saldo suficiente: quanto a empresa pagou, por unidade, no que
+   * faltou. Essa parte vira compra comum e sai do caixa.
+   */
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  valorUnitarioFaltante?: number;
 }
 
 export class ItemVendaDto {
@@ -180,6 +200,14 @@ export class CriarCustoDto {
 
   @IsBoolean()
   associadoAVenda!: boolean;
+
+  /**
+   * Sem venda e item de material: true = vai para o estoque (sai do caixa,
+   * entra na análise só quando for usado); false = despesa do mês.
+   */
+  @IsOptional()
+  @IsBoolean()
+  paraEstoque?: boolean;
 
   @ValidateIf((o: CriarCustoDto) => o.associadoAVenda === true)
   @IsString()

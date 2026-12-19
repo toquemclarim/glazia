@@ -9,6 +9,7 @@ import { validateEnvironment } from './config/env';
 import { DatabaseModule } from './database/database.module';
 import { ClientesModule } from './clientes/clientes.module';
 import { DespesasFixasModule } from './despesas-fixas/despesas-fixas.module';
+import { EstoqueModule } from './estoque/estoque.module';
 import { LancamentosModule } from './lancamentos/lancamentos.module';
 import { PlatformModule } from './platform/platform.module';
 
@@ -25,6 +26,7 @@ import { PlatformModule } from './platform/platform.module';
     ClientesModule,
     LancamentosModule,
     DespesasFixasModule,
+    EstoqueModule,
     PlatformModule,
   ],
   controllers: [AppController],

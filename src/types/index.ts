@@ -67,6 +67,8 @@ export interface Usuario {
   saldoCaixaInicial?: number | null
   /** Diretor de empresa nova que ainda não passou pelo assistente /configurar. */
   onboardingPendente?: boolean
+  /** Como o estoque calcula o custo do material usado. Nulo = ainda não escolhido (usa preço médio). */
+  metodoEstoque?: MetodoEstoque | null
   /** O que este usuário acessa em cada módulo, já com o plano aplicado. */
   permissoes?: MapaPermissoes
   /** Só o Diretor vê e muda a grade de permissões em Equipe. */
@@ -151,7 +153,11 @@ export interface CustoEstoqueResumo {
   idVenda?: string | null
   cliente?: string | null
   dataVenda?: string | null
+  /** null = despesa do mês; COMPRA_ESTOQUE = foi para o estoque; PERDA_ESTOQUE = falta na contagem. */
+  natureza?: NaturezaCusto | null
 }
+
+export type NaturezaCusto = 'COMPRA_ESTOQUE' | 'CONSUMO_ESTOQUE' | 'PERDA_ESTOQUE'
 
 export interface CustoEstoqueDetalhe extends CustoEstoqueResumo {
   associadoAVenda: boolean
@@ -220,6 +226,9 @@ export interface Rentabilidade {
 export interface CustoFixoItem {
   categoria: string | null
   subcategoria: string | null
+  /** Nome do cadastro do custo fixo. */
+  descricao?: string | null
+  idDespesaFixa?: string | null
   dataVencimento: string
   dataPagamento: string | null
   valorPrevisto: number
@@ -454,6 +463,8 @@ export interface VendaGastoDetalhe {
   valor: number
   quantidade: number
   valorUnitario: number
+  /** ESTOQUE = saiu do estoque; COMPRA = comprado para a venda. */
+  origem?: 'COMPRA' | 'ESTOQUE'
 }
 
 export interface VendaItemDetalhe {
@@ -518,9 +529,14 @@ export interface GastoLancamentoPayload {
   tipoCusto?: string
   espessura?: string | null
   linha?: string | null
-  valor: number
+  /** COMPRA (padrão) = comprado para a venda; ESTOQUE = saiu do estoque. */
+  origem?: 'COMPRA' | 'ESTOQUE'
+  /** Na origem ESTOQUE o valor é calculado pelo estoque. */
+  valor?: number
   quantidade: number
-  valorUnitario: number
+  valorUnitario?: number
+  /** ESTOQUE sem saldo suficiente: preço pago por unidade no que faltou (sai do caixa). */
+  valorUnitarioFaltante?: number
 }
 
 export interface ItemVendaPayload {
@@ -619,9 +635,83 @@ export interface CriarCustoPayload {
   quantidade: number
   valorUnitario: number
   associadoAVenda: boolean
+  /** Sem venda e item de material: true = vai para o estoque; false = despesa do mês. */
+  paraEstoque?: boolean
   idVenda?: string
   dataCusto?: string
   observacao?: string
+}
+
+/* —— Estoque —— */
+
+/** MEDIO = preço médio; PEPS = primeiro que entra, primeiro que sai. */
+export type MetodoEstoque = 'MEDIO' | 'PEPS'
+
+export interface EstoqueItem {
+  idCustoCatalogo: number
+  descricao: string
+  tipoCusto: string | null
+  linha: string | null
+  espessura: string | null
+  unidade: string
+  quantidade: number
+  valor: number
+  precoMedio: number
+  precoProximoPeps: number
+  /** Preço por unidade que o próximo uso vai considerar, pelo método da empresa. */
+  precoDaProximaSaida: number
+  lotesComSaldo: number
+  ultimaEntrada: string
+}
+
+export interface EstoqueResumo {
+  metodo: MetodoEstoque
+  metodoEscolhido: boolean
+  temEstoqueInicial: boolean
+  valorTotal: number
+  itensComSaldo: number
+  itens: EstoqueItem[]
+}
+
+export interface EstoqueHistoricoLinha {
+  id: string
+  data: string
+  tipo: 'COMPRA' | 'ESTOQUE_INICIAL' | 'USO_EM_VENDA' | 'PERDA'
+  quantidade: number
+  valor: number
+  precoUnitario: number
+  saldoQuantidade: number | null
+  cliente: string | null
+  metodo: MetodoEstoque | null
+}
+
+export interface EstoqueDisponivel {
+  idCustoCatalogo: number
+  descricao: string
+  tipoCusto: string | null
+  linha: string | null
+  espessura: string | null
+  unidade: string
+  quantidade: number
+  precoDaProximaSaida: number
+}
+
+export interface SimulacaoEstoque {
+  metodo: MetodoEstoque
+  disponivel: number
+  quantidade: number
+  valor: number
+  faltam: number
+  precoUnitario: number
+  /** Edição da venda com o mesmo uso de antes: o custo da época se mantém. */
+  mantemCustoAnterior: boolean
+}
+
+export interface ContagemEstoqueResultado {
+  situacao: 'CONFERE' | 'SOBRA' | 'PERDA'
+  diferenca: number
+  valorPerda: number
+  mensagem: string
 }
 
 export interface DespesaFixaCadastro {
@@ -699,6 +789,18 @@ export interface AtualizarDespesaFixaPayload {
   dataFim?: string | null
   observacao?: string | null
   retroativoPago?: boolean
+  /**
+   * Resposta à pergunta da API quando o dia de vencimento muda e a parcela do
+   * período já venceu sem ser paga: true = passa para o dia novo.
+   */
+  parcelaAtualNoNovoDia?: boolean
+}
+
+/** 409 ESCOLHER_VENCIMENTO_PARCELA: as duas datas possíveis da parcela do período. */
+export interface EscolhaVencimentoParcela {
+  vencimentoAtual: string
+  vencimentoNovo: string
+  valor: number
 }
 
 /** @deprecated Mantido só para telas legadas em migração */

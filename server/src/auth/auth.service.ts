@@ -236,6 +236,8 @@ export class AuthService {
       diaInicioPeriodo: assinatura?.diaInicioPeriodo ?? 1,
       analiseInicio: assinatura?.analiseInicio ?? null,
       saldoCaixaInicial: assinatura?.saldoCaixaInicial ?? null,
+      /** Método do estoque escolhido pelo Diretor (null = ainda não escolheu; usa preço médio). */
+      metodoEstoque: assinatura?.metodoEstoque ?? null,
       /** Diretor de empresa nova ainda não passou pelo assistente de primeiro acesso. */
       onboardingPendente:
         user.cargo === 'DIRETOR' &&

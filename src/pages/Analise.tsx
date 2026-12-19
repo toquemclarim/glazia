@@ -441,7 +441,7 @@ export function Analise() {
                 Vendas{' '}
                 {formatCurrency(resultado?.custosVariaveisVenda ?? 0)}
                 {' · '}
-                Estoque{' '}
+                Sem venda{' '}
                 {formatCurrency(resultado?.custosVariaveisEstoque ?? 0)}
               </small>
               {comparar && (
@@ -475,7 +475,7 @@ export function Analise() {
           </div>
           {(resultado?.custosEstoqueMes?.length ?? 0) > 0 && (
             <div className="analise-estoque-list">
-              <p className="analise-estoque-title">Estoque no mês</p>
+              <p className="analise-estoque-title">Custos sem venda no mês (despesas e perdas)</p>
               <ul>
                 {resultado!.custosEstoqueMes!.map((c) => (
                   <li key={c.idCusto}>
@@ -976,7 +976,7 @@ export function Analise() {
           <div>
             <h3>Ranking de rentabilidade por produto</h3>
             <p>
-              Lucro da venda: receita menos o custo lançado nela. Estoque e
+              Lucro da venda: receita menos o custo lançado nela. Custos sem venda e
               custo fixo ficam na DRE.
             </p>
           </div>

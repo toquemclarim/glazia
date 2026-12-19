@@ -60,6 +60,7 @@ export class UsuariosStore {
     analiseInicio: string | null;
     saldoCaixaInicial: number | null;
     onboardingConcluidoEm: string | null;
+    metodoEstoque: 'MEDIO' | 'PEPS' | null;
   } | null> {
     const [row] = await this.db.query<{
       status_assinatura: string;
@@ -71,6 +72,7 @@ export class UsuariosStore {
       analise_inicio: string | null;
       saldo_caixa_inicial: number | null;
       onboarding_concluido_em: Date | string | null;
+      metodo_estoque: string | null;
     }>(
       `
       SELECT
@@ -82,8 +84,10 @@ export class UsuariosStore {
         dia_inicio_periodo,
         analise_inicio,
         saldo_caixa_inicial,
-        onboarding_concluido_em
-      FROM ${this.db.table('dim_empresa')}
+        onboarding_concluido_em,
+        -- Tolerante: o /me não cai se a migration 0025 ainda não rodou.
+        to_jsonb(e) ->> 'metodo_estoque' AS metodo_estoque
+      FROM ${this.db.table('dim_empresa')} e
       WHERE id_empresa = @empresaId
       LIMIT 1
     `,
@@ -119,6 +123,10 @@ export class UsuariosStore {
           ? row.onboarding_concluido_em.toISOString()
           : String(row.onboarding_concluido_em)
         : null,
+      metodoEstoque:
+        row.metodo_estoque === 'MEDIO' || row.metodo_estoque === 'PEPS'
+          ? row.metodo_estoque
+          : null,
     };
   }
 

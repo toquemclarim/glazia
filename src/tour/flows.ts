@@ -335,6 +335,81 @@ export const TOUR_FLOWS: TourFlow[] = [
       },
     ],
   },
+  {
+    id: 'estoque',
+    question: 'Como funciona o estoque?',
+    description:
+      'Material comprado antes da venda: como entra, como sai e os cuidados.',
+    novelty: true,
+    requiresEstoque: true,
+    steps: [
+      {
+        selector: '[data-tour="nav-estoque"]',
+        title: 'Passo 1 · Para que serve',
+        body: 'Sabe aquela chapa que você compra hoje e só usa na obra do mês que vem? O Estoque guarda o que você comprou e ainda não usou: quantas unidades você tem e quanto pagou por elas.',
+        route: '/estoque',
+        actions: ['open-sidebar'],
+        placement: 'right',
+      },
+      {
+        selector: '[data-tour="estoque-resumo"]',
+        title: 'Passo 2 · Dinheiro parado',
+        body: 'Este é o valor do material que está no galpão. O dinheiro já saiu do caixa no dia da compra, mas ainda não virou custo de nenhuma venda. Por isso ele não pesa no resultado do mês… ainda.',
+        route: '/estoque',
+        actions: ['close-sidebar'],
+        placement: 'bottom',
+      },
+      {
+        selector: '[data-tour="estoque-entra"]',
+        title: 'Passo 3 · Como o material entra',
+        body: 'Comprou material para guardar? Em Lançamentos → Custos, lance a compra e marque “Vai para o estoque”. Exemplo: 12 chapas por R$ 20.000. O caixa cai R$ 20.000 hoje e o estoque passa a ter 12 chapas valendo R$ 20.000.',
+        route: '/estoque',
+        placement: 'bottom',
+      },
+      {
+        selector: '[data-tour="estoque-sai"]',
+        title: 'Passo 4 · Como o material sai',
+        body: 'Na venda, ao incluir os custos do item, escolha “Saiu do estoque”, o material e quantas unidades usou. Usou 6 das 12 chapas? O Glazia calcula sozinho: 6 chapas custaram R$ 10.000. Esse valor vira custo da venda e sai do estoque, em quantidade e em reais. O caixa não mexe de novo.',
+        route: '/estoque',
+        placement: 'bottom',
+      },
+      {
+        selector: '[data-tour="estoque-sai"]',
+        title: 'Passo 5 · E se faltar?',
+        body: 'Pediu 8 chapas e só havia 6? O Glazia usa as 6 do estoque e pergunta quanto você pagou nas 2 que faltaram. Essas 2 contam como compra para essa venda e saem do caixa.',
+        route: '/estoque',
+        placement: 'bottom',
+      },
+      {
+        selector: '[data-tour="estoque-confere"]',
+        title: 'Passo 6 · Conte o galpão',
+        body: 'De tempos em tempos, conte o que tem de verdade e informe em “Contar”. Se tiver menos do que o sistema (quebra, sobra de corte, desvio), a diferença vira perda no resultado do mês. Se tiver mais, provavelmente faltou lançar uma compra.',
+        route: '/estoque',
+        placement: 'bottom',
+      },
+      {
+        selector: '[data-tour="estoque-tabela"]',
+        title: 'Passo 7 · Cada material, um por um',
+        body: 'Aqui aparece cada material: quantas unidades restam, quanto valem e o preço por unidade que o próximo uso vai considerar. Em “Histórico” você vê cada compra e cada venda que usou aquele item.',
+        route: '/estoque',
+        placement: 'top',
+      },
+      {
+        selector: '[data-tour="estoque-metodo"]',
+        title: 'Passo 8 · Preço médio ou ordem de compra',
+        body: 'Comprou o mesmo material por preços diferentes? O Diretor escolhe em Configurações da conta como o Glazia calcula: pela média de tudo o que está no estoque, ou usando primeiro o que foi comprado primeiro. Trocar vale só daqui para frente: o que já foi usado não muda.',
+        route: '/estoque',
+        placement: 'bottom',
+      },
+      {
+        selector: '[data-tour="estoque-alerta"]',
+        title: 'Passo 9 · O cuidado mais importante',
+        body: 'O custo do estoque é o que você pagou, não o que custaria comprar hoje. Isso deixa a margem da venda honesta. Mas, para definir o preço de venda, pense no custo de reposição: se a chapa subiu, vender pelo custo antigo dá lucro no papel e falta dinheiro na hora de repor.',
+        route: '/estoque',
+        placement: 'bottom',
+      },
+    ],
+  },
 ]
 
 export function getTourFlow(id: string): TourFlow | undefined {
@@ -348,6 +423,7 @@ export type TourAccess = {
   podeGestaoEquipe: boolean
   podeChat: boolean
   podeExportar: boolean
+  podeEstoque: boolean
 }
 
 export function flowAllowed(flow: TourFlow, access: TourAccess) {
@@ -357,6 +433,7 @@ export function flowAllowed(flow: TourFlow, access: TourAccess) {
     return false
   }
   if (flow.requiresGestaoEquipe && !access.podeGestaoEquipe) return false
+  if (flow.requiresEstoque && !access.podeEstoque) return false
   if (flow.requiresExport && !access.podeExportar) return false
   if (flow.requiresChat && !access.podeChat) return false
   return true

@@ -22,7 +22,12 @@ import {
   marcarDespesaPaga,
   removerDespesaFixa,
 } from '../services/api'
-import type { DespesaFixaCadastro, HistoricoPagamentoItem } from '../types'
+import type {
+  AtualizarDespesaFixaPayload,
+  DespesaFixaCadastro,
+  EscolhaVencimentoParcela,
+  HistoricoPagamentoItem,
+} from '../types'
 import { formatCurrency } from '../utils/format'
 import { EmptyState } from '../components/ui/EmptyState'
 import { GlaziaSpinner } from '../components/ui/GlaziaSpinner'
@@ -287,6 +292,18 @@ export function DespesasFixas() {
   const [form, setForm] = useState<FormState>(emptyForm)
   const [salvando, setSalvando] = useState(false)
   const [removendoId, setRemovendoId] = useState<string | null>(null)
+  const [confirmRemover, setConfirmRemover] =
+    useState<DespesaFixaCadastro | null>(null)
+  const [descartarPagamentos, setDescartarPagamentos] = useState(false)
+  const [escolhaVencimento, setEscolhaVencimento] = useState<
+    | (EscolhaVencimentoParcela & {
+        id: string
+        payload: AtualizarDespesaFixaPayload
+      })
+    | null
+  >(null)
+  /** null = ainda não escolheu; true = dia novo; false = mantém a data. */
+  const [escolhaParcela, setEscolhaParcela] = useState<boolean | null>(null)
 
   const [confirmPago, setConfirmPago] = useState<DespesaFixaCadastro | null>(
     null,
@@ -383,7 +400,7 @@ export function DespesasFixas() {
     setSalvando(true)
     try {
       if (editing) {
-        const res = await atualizarDespesaFixa(editing.id, {
+        const payload: AtualizarDespesaFixaPayload = {
           descricao: form.descricao.trim(),
           categoriaId: form.categoriaId,
           valorMensal: valor,
@@ -395,8 +412,27 @@ export function DespesasFixas() {
           ...(retroDisponivel && form.retroativoPago
             ? { retroativoPago: true }
             : {}),
-        })
-        setOk(res.mensagem)
+        }
+        try {
+          const res = await atualizarDespesaFixa(editing.id, payload)
+          setOk(res.mensagem)
+        } catch (cause) {
+          // O dia mudou e a parcela do período já venceu sem ser paga: a API
+          // pergunta se ela fica na data antiga ou vai para a nova.
+          const falha = cause as { code?: string; dados?: Record<string, unknown> | null }
+          if (falha?.code === 'ESCOLHER_VENCIMENTO_PARCELA' && falha.dados) {
+            setEscolhaParcela(null)
+            setEscolhaVencimento({
+              id: editing.id,
+              payload,
+              vencimentoAtual: String(falha.dados.vencimentoAtual ?? ''),
+              vencimentoNovo: String(falha.dados.vencimentoNovo ?? ''),
+              valor: Number(falha.dados.valor ?? 0),
+            })
+            return
+          }
+          throw cause
+        }
       } else {
         const res = await criarDespesaFixa({
           descricao: form.descricao.trim(),
@@ -425,19 +461,48 @@ export function DespesasFixas() {
     }
   }
 
-  const excluir = async (item: DespesaFixaCadastro) => {
-    if (
-      !window.confirm(
-        `Remover “${item.descricao}”? As previsões futuras no fluxo serão canceladas.`,
+  /** Reenvia a edição com a resposta: true = parcela do período vai para o dia novo. */
+  const confirmarEscolhaVencimento = async () => {
+    if (!escolhaVencimento || escolhaParcela == null) return
+    setSalvando(true)
+    setErro(null)
+    try {
+      const res = await atualizarDespesaFixa(escolhaVencimento.id, {
+        ...escolhaVencimento.payload,
+        parcelaAtualNoNovoDia: escolhaParcela,
+      })
+      setOk(res.mensagem)
+      setEscolhaVencimento(null)
+      setPanelOpen(false)
+      setEditing(null)
+      await carregar()
+    } catch (cause) {
+      setEscolhaVencimento(null)
+      setErro(
+        cause instanceof Error ? cause.message : 'Falha ao salvar custo fixo',
       )
-    ) {
-      return
+    } finally {
+      setSalvando(false)
     }
+  }
+
+  const excluir = (item: DespesaFixaCadastro) => {
+    setDescartarPagamentos(false)
+    setConfirmRemover(item)
+  }
+
+  const confirmarRemover = async () => {
+    if (!confirmRemover) return
+    const item = confirmRemover
     setRemovendoId(item.id)
     setErro(null)
     try {
-      const res = await removerDespesaFixa(item.id)
+      const res = await removerDespesaFixa(
+        item.id,
+        descartarPagamentos && podePagar && (item.qtdPagamentos ?? 0) > 0,
+      )
       setOk(res.mensagem)
+      setConfirmRemover(null)
       await carregar()
     } catch (cause) {
       setErro(
@@ -1023,6 +1088,196 @@ export function DespesasFixas() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {escolhaVencimento && (() => {
+        const atual = formatDataIso(escolhaVencimento.vencimentoAtual)
+        const novo = formatDataIso(escolhaVencimento.vencimentoNovo)
+        const novoJaPassou = escolhaVencimento.vencimentoNovo < hoje
+        return (
+          <div className="df-drawer-backdrop" role="presentation">
+            <div
+              className="df-confirm glass"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="df-escolha-title"
+            >
+              <h3 id="df-escolha-title">Quando vence a parcela deste mês?</h3>
+              <p>
+                Você mudou o vencimento de{' '}
+                <strong>{escolhaVencimento.payload.descricao}</strong> para o
+                dia {escolhaVencimento.payload.diaVencimento}. A parcela deste
+                período, de {formatCurrency(escolhaVencimento.valor)}, venceu em{' '}
+                <strong>{atual}</strong> e ainda não foi paga.
+              </p>
+              <div
+                className="corte-mes df-confirm-field"
+                role="radiogroup"
+                aria-label="Data da parcela deste mês"
+              >
+                <label
+                  className={`corte-mes-opcao${escolhaParcela === false ? ' ativa' : ''}`}
+                >
+                  <input
+                    type="radio"
+                    name="df-escolha-vencimento"
+                    checked={escolhaParcela === false}
+                    disabled={salvando}
+                    onChange={() => setEscolhaParcela(false)}
+                  />
+                  <span>
+                    <strong>Manter em {atual}</strong>
+                    <span>
+                      Só os próximos meses mudam para o dia{' '}
+                      {escolhaVencimento.payload.diaVencimento}. A parcela deste
+                      mês continua vencida desde {atual} e aparece em atraso até
+                      ser paga.
+                    </span>
+                  </span>
+                </label>
+                <label
+                  className={`corte-mes-opcao${escolhaParcela === true ? ' ativa' : ''}`}
+                >
+                  <input
+                    type="radio"
+                    name="df-escolha-vencimento"
+                    checked={escolhaParcela === true}
+                    disabled={salvando}
+                    onChange={() => setEscolhaParcela(true)}
+                  />
+                  <span>
+                    <strong>Passar para {novo}</strong>
+                    <span>
+                      {novoJaPassou
+                        ? `Este mês também muda. A parcela passa a vencer em ${novo}, que também já passou: continua em atraso até ser paga.`
+                        : `Este mês também muda. A parcela passa a vencer em ${novo} e deixa de aparecer em atraso.`}
+                    </span>
+                  </span>
+                </label>
+              </div>
+              <p>
+                Nos dois casos ela continua sendo a parcela deste período e
+                conta uma vez só na análise do mês.
+              </p>
+              <div className="df-form-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={salvando}
+                  onClick={() => setEscolhaVencimento(null)}
+                >
+                  Voltar à edição
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  disabled={salvando || escolhaParcela == null}
+                  onClick={() => void confirmarEscolhaVencimento()}
+                >
+                  {salvando ? (
+                    <>
+                      <GlaziaSpinner size={16} /> Salvando…
+                    </>
+                  ) : (
+                    'Salvar'
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+
+      {confirmRemover && (
+        <div className="df-drawer-backdrop" role="presentation">
+          <div
+            className="df-confirm glass"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="df-remover-title"
+          >
+            <h3 id="df-remover-title">Remover custo fixo</h3>
+            <p>
+              <strong>{confirmRemover.descricao}</strong> sai da lista e as
+              previsões futuras no fluxo são canceladas. Para corrigir
+              categoria, nome ou valor, use <strong>Editar</strong>: não é
+              preciso remover.
+            </p>
+            {(confirmRemover.qtdPagamentos ?? 0) > 0 && (
+              <div
+                className="corte-mes df-confirm-field"
+                role="radiogroup"
+                aria-label="O que fazer com os pagamentos"
+              >
+                <label
+                  className={`corte-mes-opcao${!descartarPagamentos ? ' ativa' : ''}`}
+                >
+                  <input
+                    type="radio"
+                    name="df-remover-pagamentos"
+                    checked={!descartarPagamentos}
+                    disabled={removendoId === confirmRemover.id}
+                    onChange={() => setDescartarPagamentos(false)}
+                  />
+                  <span>
+                    <strong>Manter os pagamentos</strong>
+                    <span>
+                      O custo existiu e foi pago. Os{' '}
+                      {confirmRemover.qtdPagamentos} pagamento(s) continuam na
+                      análise e no caixa.
+                    </span>
+                  </span>
+                </label>
+                {podePagar && (
+                  <label
+                    className={`corte-mes-opcao${descartarPagamentos ? ' ativa' : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      name="df-remover-pagamentos"
+                      checked={descartarPagamentos}
+                      disabled={removendoId === confirmRemover.id}
+                      onChange={() => setDescartarPagamentos(true)}
+                    />
+                    <span>
+                      <strong>Apagar os pagamentos</strong>
+                      <span>
+                        Foi cadastrado por engano ou em dobro. As parcelas e os
+                        pagamentos deste custo saem da análise e do caixa.
+                      </span>
+                    </span>
+                  </label>
+                )}
+              </div>
+            )}
+            <div className="df-form-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={removendoId === confirmRemover.id}
+                onClick={() => setConfirmRemover(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={removendoId === confirmRemover.id}
+                onClick={() => void confirmarRemover()}
+              >
+                {removendoId === confirmRemover.id ? (
+                  <>
+                    <GlaziaSpinner size={16} /> Removendo…
+                  </>
+                ) : descartarPagamentos ? (
+                  'Remover e apagar pagamentos'
+                ) : (
+                  'Remover'
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

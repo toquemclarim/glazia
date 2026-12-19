@@ -43,6 +43,14 @@ function etiquetaVenda(c: {
 
 type VinculoCusto = 'todos' | 'estoque' | 'venda'
 
+/** O que o custo sem venda é: compra para o estoque, perda na contagem ou despesa do mês. */
+function rotuloVinculo(c: CustoEstoqueResumo) {
+  if (c.associadoAVenda) return { texto: 'Venda', tom: 'accent' as const }
+  if (c.natureza === 'COMPRA_ESTOQUE') return { texto: 'Estoque', tom: 'info' as const }
+  if (c.natureza === 'PERDA_ESTOQUE') return { texto: 'Perda na contagem', tom: 'warn' as const }
+  return { texto: 'Despesa do mês', tom: 'neutral' as const }
+}
+
 function money(value: number) {
   return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
@@ -228,7 +236,7 @@ export function GerenciarCustos({
             onChange={(e) => setVinculo(e.target.value as VinculoCusto)}
           >
             <option value="todos">Todos</option>
-            <option value="estoque">Estoque</option>
+            <option value="estoque">Sem venda (estoque e despesas)</option>
             <option value="venda">Vendas</option>
           </select>
         </div>
@@ -243,7 +251,7 @@ export function GerenciarCustos({
           compact
           title={
             vinculo === 'estoque'
-              ? 'Nenhum custo de estoque neste mês.'
+              ? 'Nenhum custo sem venda neste mês.'
               : vinculo === 'venda'
                 ? 'Nenhum custo associado a venda neste mês.'
                 : 'Nenhum custo neste mês.'
@@ -279,8 +287,8 @@ export function GerenciarCustos({
                     )}
                   </td>
                   <td>
-                    <StatusBadge tone={c.associadoAVenda ? 'accent' : 'neutral'}>
-                      {c.associadoAVenda ? 'Venda' : 'Estoque'}
+                    <StatusBadge tone={rotuloVinculo(c).tom}>
+                      {rotuloVinculo(c).texto}
                     </StatusBadge>
                     {etiquetaVenda(c) && (
                       <span className="cell-sub">{etiquetaVenda(c)}</span>
@@ -291,6 +299,9 @@ export function GerenciarCustos({
                   </td>
                   <td className="num strong">{money(c.valor)}</td>
                   <td className="actions">
+                    {c.natureza === 'PERDA_ESTOQUE' ? (
+                      <span className="cell-sub">Ajuste da contagem</span>
+                    ) : (
                     <div className="btn-group">
                       <button
                         type="button"
@@ -309,6 +320,7 @@ export function GerenciarCustos({
                         <Trash2 size={14} /> Excluir
                       </button>
                     </div>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -336,7 +348,9 @@ export function GerenciarCustos({
               ?{' '}
               {alvo.associadoAVenda
                 ? 'Esta ação remove o lançamento dessa venda e da análise.'
-                : 'Esta ação remove o lançamento do estoque e da análise.'}
+                : alvo.natureza === 'COMPRA_ESTOQUE'
+                  ? 'A compra sai do estoque e do caixa. Só é possível se nada dela foi usado numa venda.'
+                  : 'Esta ação remove o lançamento da análise e do caixa.'}
             </p>
             <div className="df-form-actions">
               <button
@@ -376,7 +390,10 @@ export function FormCusto({
   onDone,
   erro,
   setErro,
+  paraEstoqueInicial = false,
 }: {
+  /** Veio do botão "Lançar compra" da página Estoque. */
+  paraEstoqueInicial?: boolean
   custoId?: string | null
   onBack: () => void
   onDone: (msg: string) => void
@@ -403,8 +420,15 @@ export function FormCusto({
   const [dataCusto, setDataCusto] = useState(hojeBrasil)
   const [observacao, setObservacao] = useState('')
   const [vendaAssociada, setVendaAssociada] = useState<string | null>(null)
+  const [estocaveis, setEstocaveis] = useState<Set<string>>(() => new Set())
+  /** null = ainda não escolheu (obrigatório quando o tipo é material). */
+  const [paraEstoque, setParaEstoque] = useState<boolean | null>(
+    paraEstoqueInicial ? true : null,
+  )
+  const [naturezaEdicao, setNaturezaEdicao] = useState<string | null>(null)
 
   const isOutros = tipo.toUpperCase() === 'OUTROS'
+  const estocavel = estocaveis.has(tipo)
 
   useEffect(() => {
     let alive = true
@@ -413,6 +437,9 @@ export function FormCusto({
         const res = await listarTiposCustoCatalogo()
         if (!alive) return
         setTipos(ordenarTiposCusto(res.itens.map((i) => i.tipoCusto)))
+        setEstocaveis(
+          new Set(res.itens.filter((i) => i.estocavel).map((i) => i.tipoCusto)),
+        )
 
         if (!custoId) return
         const det = await obterCustoEstoqueLancamento(custoId)
@@ -432,6 +459,7 @@ export function FormCusto({
           det.associadoAVenda ? etiquetaVenda(det) || 'venda selecionada' : null,
         )
         setAssociar(false)
+        setNaturezaEdicao(det.natureza ?? null)
       } catch (e) {
         if (alive) {
           setErro(e instanceof Error ? e.message : 'Erro ao carregar o custo')
@@ -577,6 +605,11 @@ export function FormCusto({
       setErro('Selecione a venda para associar')
       return
     }
+    const vaiParaEstoque = !associar && estocavel && paraEstoque === true
+    if (!associar && estocavel && paraEstoque === null) {
+      setErro('Escolha se este material vai para o estoque ou é despesa do mês')
+      return
+    }
 
     setSalvando(true)
     try {
@@ -590,6 +623,7 @@ export function FormCusto({
         quantidade: quantidadeNum,
         valorUnitario: valorUnitarioNum,
         associadoAVenda: associar,
+        paraEstoque: vaiParaEstoque,
         idVenda: associar ? idVenda : undefined,
         dataCusto,
         observacao: observacao.trim() || undefined,
@@ -604,7 +638,13 @@ export function FormCusto({
 
   return (
     <FormShell
-      title={editando ? 'Editar custo de estoque' : 'Novo custo'}
+      title={
+        editando
+          ? 'Editar custo'
+          : paraEstoqueInicial
+            ? 'Nova compra para o estoque'
+            : 'Novo custo'
+      }
       onBack={onBack}
       previews={previewList}
     >
@@ -826,9 +866,40 @@ export function FormCusto({
                     cliente.
                   </p>
                 </>
+              ) : estocavel ? (
+                <fieldset className="lanc-fieldset soft">
+                  <legend>Este material vai ser usado agora ou guardado?</legend>
+                  <div className="gasto-origem" role="group">
+                    <button
+                      type="button"
+                      className="gasto-origem-opcao"
+                      aria-pressed={paraEstoque === true}
+                      onClick={() => setParaEstoque(true)}
+                    >
+                      <strong>Vai para o estoque</strong>
+                      <span>
+                        Guardado para usar depois. Sai do caixa hoje e só vira custo
+                        quando for usado numa venda.
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="gasto-origem-opcao"
+                      aria-pressed={paraEstoque === false}
+                      onClick={() => setParaEstoque(false)}
+                    >
+                      <strong>Despesa do mês</strong>
+                      <span>
+                        Já foi consumido (uso geral da oficina). Entra no resultado
+                        deste mês e sai do caixa.
+                      </span>
+                    </button>
+                  </div>
+                </fieldset>
               ) : (
                 <p className="lanc-muted">
-                  Sem associação → custo vai para estoque.
+                  Sem venda associada → entra como despesa do mês: no resultado
+                  deste mês e no caixa.
                 </p>
               )}
             </>
@@ -840,6 +911,12 @@ export function FormCusto({
                 <p className="lanc-muted">
                   Associado à venda {vendaAssociada}. A venda permanece nesta
                   edição.
+                </p>
+              )}
+              {naturezaEdicao === 'COMPRA_ESTOQUE' && (
+                <p className="lanc-muted">
+                  Compra do estoque: o estoque acompanha a alteração. Só é possível
+                  alterar enquanto nada dela foi usado numa venda.
                 </p>
               )}
               <p className="lanc-muted">

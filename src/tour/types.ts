@@ -38,6 +38,7 @@ export type TourFlowId =
   | 'clientes'
   | 'equipe'
   | 'chat'
+  | 'estoque'
 
 export type TourFlow = {
   id: TourFlowId
@@ -53,6 +54,8 @@ export type TourFlow = {
   requiresGestaoFinanceira?: boolean
   /** Se true, só Diretor (Equipe) */
   requiresGestaoEquipe?: boolean
+  /** Se true, quem vê custos (página Estoque) */
+  requiresEstoque?: boolean
   /** Se true, plano com exportação (Standard/Pro) */
   requiresExport?: boolean
   /** Se true, plano com chat (Standard/Pro) */

@@ -171,7 +171,7 @@ export async function gerarPlanilhaAnalise(
     corAba: 'FF16120E',
     titulo: 'Produtos',
     explicacao:
-      'Lucro da venda: receita menos o custo lançado nela. Estoque e custo fixo ficam na DRE e não entram neste ranking.',
+      'Lucro da venda: receita menos o custo lançado nela. Custos sem venda e custo fixo ficam na DRE e não entram neste ranking.',
     colunaNome: 'Produto',
     colunaDetalhe: 'Linha',
     itens: [...painel.rentabilidade.porProduto]
@@ -727,7 +727,8 @@ function montarCustos(pasta: Pasta, painel: PainelSocios, ctx: Contexto) {
     properties: { defaultRowHeight: 18 },
   })
   const colunas = [
-    { titulo: 'Categoria', largura: 28 },
+    { titulo: 'Descrição', largura: 30 },
+    { titulo: 'Categoria', largura: 22 },
     { titulo: 'Subcategoria', largura: 28 },
     { titulo: 'Vencimento', largura: 16, alinhar: 'center' as const },
     { titulo: 'Previsto', largura: 16, alinhar: 'right' as const },
@@ -787,6 +788,7 @@ function montarCustos(pasta: Pasta, painel: PainelSocios, ctx: Contexto) {
       : null
     const totais: OpcoesCelula[] = [
       { valor: 'Total das parcelas', tom: 'total', negrito: true },
+      { valor: '', tom: 'total' },
       { valor: '', tom: 'total' },
       { valor: '', tom: 'total' },
       {
@@ -1260,38 +1262,44 @@ function escreverCusto(
   base: Tom,
 ): number {
   const status = lerStatus(item.status)
+  // O nome do cadastro distingue parcelas iguais de custos diferentes.
   escrever(sheet, linha, 1, {
-    valor: item.categoria?.trim() || 'Sem categoria',
+    valor: item.descricao?.trim() || '—',
     tom: base,
     negrito: true,
     borda: 'grade',
     altura: 20,
   })
   escrever(sheet, linha, 2, {
+    valor: item.categoria?.trim() || 'Sem categoria',
+    tom: base,
+    borda: 'grade',
+  })
+  escrever(sheet, linha, 3, {
     valor: item.subcategoria?.trim() || '—',
     tom: base,
     borda: 'grade',
   })
-  escreverData(sheet, linha, 3, item.dataVencimento, { tom: base, borda: 'grade' })
-  escrever(sheet, linha, 4, {
+  escreverData(sheet, linha, 4, item.dataVencimento, { tom: base, borda: 'grade' })
+  escrever(sheet, linha, 5, {
     valor: item.valorPrevisto,
     tom: base,
     formato: FMT_BRL,
     alinhar: 'right',
     borda: 'grade',
   })
-  escreverValor(sheet, linha, 5, item.valorRealizado, {
+  escreverValor(sheet, linha, 6, item.valorRealizado, {
     tom: item.valorRealizado == null ? 'muted' : 'ok',
     borda: 'grade',
   })
-  escrever(sheet, linha, 6, {
+  escrever(sheet, linha, 7, {
     valor: status.rotulo,
     tom: status.tom,
     negrito: true,
     alinhar: 'center',
     borda: 'grade',
   })
-  escrever(sheet, linha, 7, {
+  escrever(sheet, linha, 8, {
     valor: status.leitura,
     tom: base,
     borda: 'grade',
@@ -1416,7 +1424,7 @@ function linhasDre(painel: PainelSocios): LinhaBloco[] {
       conta: '(−) Custos variáveis',
       valor: resultado.custosVariaveis,
       percentual: percentual(resultado.custosVariaveis, fat),
-      leitura: 'Custos que acompanham a venda e o estoque',
+      leitura: 'Custos das vendas e custos sem venda',
     },
   ]
   const venda = resultado.custosVariaveisVenda
@@ -1433,7 +1441,7 @@ function linhasDre(painel: PainelSocios): LinhaBloco[] {
     }
     if (estoque != null) {
       linhas.push({
-        conta: 'De estoque, sem venda',
+        conta: 'Sem venda (despesas e perdas)',
         valor: estoque,
         percentual: percentual(estoque, fat),
         leitura: 'Compras e custos sem venda atrelada',

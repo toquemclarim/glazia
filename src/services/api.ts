@@ -9,7 +9,13 @@ import type {
   ContaAVencer,
   ContasAPagar,
   CriarClientePayload,
+  ContagemEstoqueResultado,
   CriarCustoPayload,
+  EstoqueDisponivel,
+  EstoqueHistoricoLinha,
+  EstoqueResumo,
+  MetodoEstoque,
+  SimulacaoEstoque,
   CriarDespesaFixaPayload,
   CriarVendaPayload,
   CustoEstoqueDetalhe,
@@ -118,9 +124,12 @@ async function apiRequest<T>(
     ) as Error & {
       code?: string
       status?: number
+      /** Corpo do erro, para respostas que trazem dados além da mensagem. */
+      dados?: Record<string, unknown> | null
     }
     err.code = body?.code
     err.status = response.status
+    err.dados = body as Record<string, unknown> | null
     throw err
   }
 
@@ -481,8 +490,67 @@ export async function listarProdutosCatalogo(params: {
 }
 
 export async function listarTiposCustoCatalogo() {
-  return apiRequest<{ itens: Array<{ tipoCusto: string; quantidade: number }> }>(
-    '/catalogo/tipos-custo',
+  return apiRequest<{
+    itens: Array<{ tipoCusto: string; quantidade: number; estocavel?: boolean }>
+  }>('/catalogo/tipos-custo')
+}
+
+/* —— Estoque —— */
+
+export async function obterEstoque() {
+  return apiRequest<EstoqueResumo>('/estoque')
+}
+
+export async function obterHistoricoEstoque(idCustoCatalogo: number) {
+  return apiRequest<{ idCustoCatalogo: number; historico: EstoqueHistoricoLinha[] }>(
+    `/estoque/itens/${idCustoCatalogo}`,
+  )
+}
+
+export async function listarEstoqueDisponivel() {
+  return apiRequest<{ metodo: MetodoEstoque; itens: EstoqueDisponivel[] }>(
+    '/estoque/disponiveis',
+  )
+}
+
+/** Prévia do custo do material usado. Na edição, informe a venda. */
+export async function simularSaidaEstoque(
+  idCustoCatalogo: number,
+  quantidade: number,
+  idVenda?: string,
+) {
+  const qs = new URLSearchParams({
+    idCustoCatalogo: String(idCustoCatalogo),
+    quantidade: String(quantidade),
+  })
+  if (idVenda) qs.set('idVenda', idVenda)
+  return apiRequest<SimulacaoEstoque>(`/estoque/simular?${qs}`)
+}
+
+export async function lancarEstoqueInicial(
+  itens: Array<{ idCustoCatalogo: number; quantidade: number; valorUnitario: number }>,
+) {
+  return apiRequest<{ quantidadeItens: number; valorTotal: number; mensagem: string }>(
+    '/estoque/inicial',
+    { method: 'POST', body: JSON.stringify({ itens }) },
+  )
+}
+
+export async function registrarContagemEstoque(
+  idCustoCatalogo: number,
+  quantidadeContada: number,
+) {
+  return apiRequest<ContagemEstoqueResultado>('/estoque/contagem', {
+    method: 'POST',
+    body: JSON.stringify({ idCustoCatalogo, quantidadeContada }),
+  })
+}
+
+/** Só o Diretor. Vale para os próximos usos do estoque. */
+export async function definirMetodoEstoque(metodo: MetodoEstoque) {
+  return apiRequest<{ metodo: MetodoEstoque; escolhido: boolean; mensagem: string }>(
+    '/estoque/metodo',
+    { method: 'PATCH', body: JSON.stringify({ metodo }) },
   )
 }
 
@@ -572,6 +640,7 @@ export async function criarCustoLancamento(payload: CriarCustoPayload) {
     associadoAVenda: boolean
     idVenda: string | null
     destino: string
+    paraEstoque?: boolean
     mensagem: string
   }>('/lancamentos/custos', {
     method: 'POST',
@@ -750,9 +819,11 @@ export async function atualizarDespesaFixa(
   )
 }
 
-export async function removerDespesaFixa(id: string) {
-  return apiRequest<{ mensagem: string; id: string }>(
-    `/despesas-fixas/${encodeURIComponent(id)}`,
+/** `descartarPagamentos`: cadastro feito por engano; os pagamentos saem do caixa. */
+export async function removerDespesaFixa(id: string, descartarPagamentos = false) {
+  const query = descartarPagamentos ? '?descartarPagamentos=true' : ''
+  return apiRequest<{ mensagem: string; id: string; parcelasDescartadas: number }>(
+    `/despesas-fixas/${encodeURIComponent(id)}${query}`,
     { method: 'DELETE' },
   )
 }

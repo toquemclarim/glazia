@@ -1,0 +1,306 @@
+/* ==========================================================================
+   Estoque — alerta de reposição, "como funciona", tabela, histórico e
+   formulários (contagem e estoque inicial). Diálogos em components/overlay.css.
+   Também: escolha de origem do gasto na venda e o card do método na Conta.
+   ========================================================================== */
+
+.estoque-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  max-width: 1080px;
+}
+
+.estoque-page .page-header,
+.estoque-page .kpi-row {
+  margin-bottom: 0;
+}
+
+.estoque-page .page-header-eyebrow .tag {
+  margin-left: var(--sp-1);
+}
+
+.estoque-alerta strong {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.estoque-alerta p {
+  line-height: var(--lh-base);
+  color: var(--text-muted-c);
+}
+
+/* —— Como funciona: entra / sai / confere ————————————————————————————— */
+.estoque-como {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--sp-3);
+}
+
+.estoque-como-passo {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--sp-3);
+  align-items: start;
+  padding: var(--sp-4);
+}
+
+.estoque-como-passo h3 {
+  margin-bottom: var(--sp-1);
+  font-size: var(--fs-15);
+}
+
+.estoque-como-passo p {
+  font-size: var(--fs-13);
+  line-height: var(--lh-base);
+  color: var(--text-muted-c);
+}
+
+.estoque-como-icone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-md);
+  color: var(--accent);
+  background: var(--accent-soft-c);
+}
+
+.estoque-como-icone.sai {
+  color: var(--info);
+  background: var(--info-soft);
+}
+
+.estoque-como-icone.confere {
+  color: var(--pos);
+  background: var(--pos-soft);
+}
+
+/* —— Estoque inicial (opcional) ————————————————————————————————————— */
+.estoque-inicial {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--sp-3) var(--sp-4);
+  align-items: start;
+  padding: var(--sp-4) var(--sp-5);
+  border-color: var(--accent-line);
+  border-left: 2px solid var(--accent);
+}
+
+.estoque-inicial h3 {
+  margin-bottom: var(--sp-1);
+  font-size: var(--fs-16);
+}
+
+.estoque-inicial p {
+  font-size: var(--fs-13);
+  line-height: var(--lh-base);
+  color: var(--text-muted-c);
+}
+
+.estoque-inicial-acoes {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--sp-2);
+  justify-content: flex-end;
+}
+
+@media (min-width: 900px) {
+  .estoque-inicial {
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+  }
+
+  .estoque-inicial-acoes {
+    grid-column: auto;
+  }
+}
+
+/* —— Tabela ———————————————————————————————————————————————————————— */
+.estoque-sub {
+  display: block;
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+.estoque-zerado td {
+  color: var(--text-faint);
+}
+
+.estoque-acoes {
+  display: flex;
+  gap: var(--sp-1);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.estoque-rodape {
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+}
+
+/* —— Histórico do item ——————————————————————————————————————————————— */
+.estoque-historico {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.estoque-historico li {
+  padding: var(--sp-3);
+  border: 1px solid var(--line-subtle);
+  border-left: 2px solid var(--pos);
+  border-radius: var(--r-sm);
+}
+
+.estoque-historico li.saida {
+  border-left-color: var(--info);
+}
+
+.estoque-historico-topo,
+.estoque-historico-valor {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.estoque-historico-topo span {
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+.estoque-historico-valor {
+  margin: var(--sp-1) 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* —— Formulários ————————————————————————————————————————————————————— */
+.estoque-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.estoque-inicial-linha {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--sp-2);
+  align-items: end;
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+@media (min-width: 720px) {
+  .estoque-inicial-linha {
+    grid-template-columns: 150px minmax(0, 1fr) 110px 140px auto;
+  }
+}
+
+.estoque-total {
+  margin-right: auto;
+  font-size: var(--fs-13);
+  color: var(--text-muted-c);
+  font-variant-numeric: tabular-nums;
+}
+
+/* —— Venda: de onde veio o material do gasto ——————————————————————————— */
+.gasto-origem {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--sp-2);
+}
+
+.gasto-origem-opcao {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-3);
+  text-align: left;
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-sm);
+  background: var(--field-bg);
+  color: var(--text-default);
+  cursor: pointer;
+}
+
+.gasto-origem-opcao:hover {
+  background: var(--field-bg-hover);
+}
+
+.gasto-origem-opcao[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft-c);
+}
+
+.gasto-origem-opcao strong {
+  font-size: var(--fs-13);
+}
+
+.gasto-origem-opcao span {
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+.gasto-estoque-previa {
+  font-size: var(--fs-13);
+  line-height: var(--lh-base);
+}
+
+/* —— Conta: método do estoque ————————————————————————————————————————— */
+.metodo-estoque-opcoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+
+.metodo-estoque-opcao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+  text-align: left;
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-md);
+  background: var(--field-bg);
+  color: var(--text-default);
+  cursor: pointer;
+}
+
+.metodo-estoque-opcao:hover {
+  background: var(--field-bg-hover);
+}
+
+.metodo-estoque-opcao[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft-c);
+}
+
+.metodo-estoque-opcao h4 {
+  font-size: var(--fs-15);
+}
+
+.metodo-estoque-opcao p,
+.metodo-estoque-opcao li {
+  font-size: var(--fs-13);
+  line-height: var(--lh-base);
+  color: var(--text-muted-c);
+}
+
+.metodo-estoque-opcao ul {
+  margin: 0;
+  padding-left: var(--sp-4);
+}
+
+.metodo-estoque-exemplo {
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--surface-sunken);
+  font-size: var(--fs-12);
+  line-height: var(--lh-base);
+  color: var(--text-muted-c);
+}

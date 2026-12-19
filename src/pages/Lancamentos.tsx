@@ -14,6 +14,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -29,18 +30,26 @@ import {
   listarProdutosCatalogo,
   listarTiposCustoCatalogo,
   listarVendasLancamento,
+  listarEstoqueDisponivel,
   obterVendaLancamento,
+  simularSaidaEstoque,
 } from '../services/api'
 import type {
   CatalogoCustoItem,
   CatalogoProdutoItem,
   Cliente,
   CriarVendaPayload,
+  EstoqueDisponivel,
+  GastoLancamentoPayload,
+  SimulacaoEstoque,
   VendaResumo,
 } from '../types'
+import { AlertaCustoReposicao } from '../components/AlertaCustoReposicao'
+import { formatQtd, NOME_METODO, paraNumero } from '../utils/estoque'
 import { ClienteFormModal } from '../components/ClienteFormModal'
 import { ItemPreview } from '../components/ItemPreview'
 import { SearchableSelect } from '../components/SearchableSelect'
+import { useSearchParams } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { mesComercialDaData, normalizarDiaInicio } from '../utils/periodo'
 import { onTourAction } from '../tour/events'
@@ -86,24 +95,36 @@ type ItemForm = {
 type GastoForm = {
   key: string
   itemKey: string
+  /** COMPRA = comprado para esta venda; ESTOQUE = saiu do estoque. */
+  origem: 'COMPRA' | 'ESTOQUE'
   tipoCusto: string
   linhaCusto: string
   idCusto: string
   itemLivre: string
   quantidade: string
   valorUnitario: string
+  /** ESTOQUE: material (id do catálogo de custos). */
+  idEstoque: string
+  /** ESTOQUE na edição: nome do material, caso ele não tenha mais saldo. */
+  rotuloEstoque: string
+  /** ESTOQUE sem saldo suficiente: preço pago por unidade no que faltou. */
+  valorUnitarioFaltante: string
 }
 
 function emptyGasto(itemKey: string): GastoForm {
   return {
     key: uid(),
     itemKey,
+    origem: 'COMPRA',
     tipoCusto: '',
     linhaCusto: '',
     idCusto: '',
     itemLivre: '',
     quantidade: '1',
     valorUnitario: '',
+    idEstoque: '',
+    rotuloEstoque: '',
+    valorUnitarioFaltante: '',
   }
 }
 
@@ -181,13 +202,26 @@ const TIPO_COR_UI: Array<{
 
 export function Lancamentos() {
   const toast = useToast()
-  const [modo, setModo] = useState<Modo>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  // "Lançar compra" na página Estoque abre o custo já marcado para o estoque.
+  const [compraEstoque, setCompraEstoque] = useState(
+    () => searchParams.get('novo') === 'custo-estoque',
+  )
+  const [modo, setModo] = useState<Modo>(() =>
+    searchParams.get('novo') === 'custo-estoque' ? 'custo' : null,
+  )
   const [editVendaId, setEditVendaId] = useState<string | null>(null)
   const [editCustoId, setEditCustoId] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [tourDemoSinal, setTourDemoSinal] = useState<
     'off' | 'escolher' | 'sim'
   >('off')
+
+  useEffect(() => {
+    if (searchParams.has('novo')) {
+      setSearchParams({}, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
 
   useEffect(() => {
     return onTourAction((action) => {
@@ -369,12 +403,15 @@ export function Lancamentos() {
       {modo === 'custo' && (
         <FormCusto
           custoId={editCustoId}
+          paraEstoqueInicial={compraEstoque && !editCustoId}
           onBack={() => {
+            setCompraEstoque(false)
             setEditCustoId(null)
             setModo(editCustoId ? 'gerenciar-custos' : null)
           }}
           onDone={(msg) => {
             toast.success(msg)
+            setCompraEstoque(false)
             setEditCustoId(null)
             setModo(null)
           }}
@@ -461,6 +498,13 @@ function FormVenda({
   )
   const editando = Boolean(vendaId)
   const { usuario } = useApp()
+  /** Material com saldo no estoque (null = ainda não carregado). */
+  const [estoqueDisp, setEstoqueDisp] = useState<EstoqueDisponivel[] | null>(null)
+  /** Prévia do custo de cada gasto "saiu do estoque", por chave do gasto. */
+  const [previas, setPrevias] = useState<
+    Record<string, { chave: string; sim: SimulacaoEstoque | null; erro?: string }>
+  >({})
+  const pedidosPrevia = useRef<Record<string, string>>({})
   const diaInicio = normalizarDiaInicio(usuario?.diaInicioPeriodo)
   const [linhasOpts, setLinhasOpts] = useState<string[]>([])
   const [politicaPorLinha, setPoliticaPorLinha] = useState<
@@ -652,8 +696,19 @@ function FormVenda({
           })
           if (item.linha) linhasUsadas.add(item.linha)
           for (const g of item.gastos) {
+            if (g.origem === 'ESTOQUE') {
+              nextGastos.push({
+                ...emptyGasto(key),
+                origem: 'ESTOQUE',
+                idEstoque: String(g.idCustoCatalogo),
+                rotuloEstoque: g.descricao,
+                quantidade: String(g.quantidade ?? 1).replace('.', ','),
+              })
+              continue
+            }
             const tipo = g.tipoCusto ?? ''
             nextGastos.push({
+              ...emptyGasto(key),
               key: uid(),
               itemKey: key,
               tipoCusto: tipo,
@@ -672,6 +727,11 @@ function FormVenda({
         setItens(nextItens.length ? nextItens : [emptyItem()])
         setGastos(nextGastos)
         setIncluirGastos(nextGastos.length > 0)
+        if (nextGastos.length) {
+          listarEstoqueDisponivel()
+            .then((r) => alive && setEstoqueDisp(r.itens))
+            .catch(() => alive && setEstoqueDisp([]))
+        }
 
         await Promise.all(
           [...linhasUsadas].map(async (linha) => {
@@ -793,8 +853,81 @@ function FormVenda({
     return acc + q * v
   }, 0)
 
+  const carregarEstoque = () => {
+    if (estoqueDisp) return
+    listarEstoqueDisponivel()
+      .then((r) => setEstoqueDisp(r.itens))
+      .catch(() => setEstoqueDisp([]))
+  }
+
+  // Prévia do custo do material do estoque, com uma pequena espera na digitação.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      for (const g of gastos) {
+        const q = paraNumero(g.quantidade)
+        if (g.origem !== 'ESTOQUE' || !g.idEstoque || !(q > 0)) continue
+        const chave = `${g.idEstoque}|${q}`
+        if (pedidosPrevia.current[g.key] === chave) continue
+        pedidosPrevia.current[g.key] = chave
+        // Resposta atrasada de um pedido anterior não sobrescreve a atual.
+        const vigente = () => pedidosPrevia.current[g.key] === chave
+        simularSaidaEstoque(Number(g.idEstoque), q, vendaId ?? undefined)
+          .then((sim) => {
+            if (vigente()) setPrevias((p) => ({ ...p, [g.key]: { chave, sim } }))
+          })
+          .catch((e) => {
+            if (!vigente()) return
+            setPrevias((p) => ({
+              ...p,
+              [g.key]: {
+                chave,
+                sim: null,
+                erro: e instanceof Error ? e.message : 'Não foi possível calcular',
+              },
+            }))
+          })
+      }
+    }, 350)
+    return () => window.clearTimeout(timer)
+  }, [gastos, vendaId])
+
+  /** Prévia vigente do gasto (descarta a de item ou quantidade antigos). */
+  const previaDe = (g: GastoForm) => {
+    const p = previas[g.key]
+    const chave = `${g.idEstoque}|${paraNumero(g.quantidade)}`
+    return p && p.chave === chave ? p : null
+  }
+
+  const materialDoEstoque = (g: GastoForm) =>
+    estoqueDisp?.find((m) => String(m.idCustoCatalogo) === g.idEstoque) ?? null
+
+  const custoDoGasto = (g: GastoForm) => {
+    if (g.origem !== 'ESTOQUE') return totalGastoForm(g)
+    const sim = previaDe(g)?.sim
+    if (!sim) return 0
+    const faltante = paraNumero(g.valorUnitarioFaltante)
+    const extra = sim.faltam > 0 && faltante > 0 ? sim.faltam * faltante : 0
+    return Math.round((sim.valor + extra) * 100) / 100
+  }
+
+  const mudarOrigem = (key: string, origem: GastoForm['origem']) => {
+    if (origem === 'ESTOQUE') carregarEstoque()
+    setGastos((prev) =>
+      prev.map((x) =>
+        x.key === key
+          ? { ...x, origem, idEstoque: '', rotuloEstoque: '', valorUnitarioFaltante: '' }
+          : x,
+      ),
+    )
+  }
+
+  const alterarGasto = (key: string, patch: Partial<GastoForm>) =>
+    setGastos((prev) => prev.map((x) => (x.key === key ? { ...x, ...patch } : x)))
+
+  const temGastoDoEstoque = gastos.some((g) => g.origem === 'ESTOQUE')
+
   const totalCustos = incluirGastos
-    ? gastos.reduce((acc, g) => acc + totalGastoForm(g), 0)
+    ? gastos.reduce((acc, g) => acc + custoDoGasto(g), 0)
     : 0
 
   const vendaDeMesAnterior =
@@ -916,8 +1049,37 @@ function FormVenda({
         ? gastos.filter((g) => g.itemKey === item.key)
         : []
 
-      const gastosPayload = []
+      const gastosPayload: GastoLancamentoPayload[] = []
       for (const g of gastosDoItem) {
+        if (g.origem === 'ESTOQUE') {
+          const material = materialDoEstoque(g)
+          const quantidadeUsada = paraNumero(g.quantidade)
+          if (!g.idEstoque || !(quantidadeUsada > 0)) {
+            setErro(
+              'Em cada material do estoque, escolha o material e quantas unidades foram usadas',
+            )
+            return
+          }
+          const sim = previaDe(g)?.sim
+          const faltante = paraNumero(g.valorUnitarioFaltante)
+          if (sim && sim.faltam > 0 && !(faltante > 0)) {
+            setErro(
+              `Faltam ${formatQtd(sim.faltam, material?.unidade)} de ${material?.descricao ?? g.rotuloEstoque} no estoque. Informe quanto foi pago por unidade no que faltou.`,
+            )
+            return
+          }
+          gastosPayload.push({
+            idCustoCatalogo: Number(g.idEstoque),
+            descricao: material?.descricao ?? g.rotuloEstoque,
+            tipoCusto: material?.tipoCusto ?? undefined,
+            espessura: material?.espessura ?? null,
+            linha: material?.linha ?? null,
+            origem: 'ESTOQUE',
+            quantidade: quantidadeUsada,
+            ...(faltante > 0 ? { valorUnitarioFaltante: faltante } : {}),
+          })
+          continue
+        }
         const cat = g.tipoCusto.toUpperCase() === 'OUTROS'
           ? custosDoGasto(g)[0]
           : custosDoGasto(g).find((c) => String(c.idCusto) === g.idCusto)
@@ -1183,6 +1345,141 @@ function FormVenda({
     } finally {
       setSalvando(false)
     }
+  }
+
+  const opcoesItemVenda = itens.map((i, idx) => ({
+    value: i.key,
+    label: `Item ${idx + 1}${i.linha ? ` · ${i.linha}` : ''}${i.produto ? ` · ${i.produto}` : ''}`,
+  }))
+
+  /** Campos do gasto "saiu do estoque": material, quantidade e a prévia do custo. */
+  const blocoEstoque = (g: GastoForm) => {
+    const material = materialDoEstoque(g)
+    const unidade = material?.unidade ?? 'UN'
+    const opcoes = (estoqueDisp ?? []).map((m) => ({
+      value: String(m.idCustoCatalogo),
+      label: [
+        m.espessura ? `${m.descricao} · ${m.espessura}` : m.descricao,
+        `tem ${formatQtd(m.quantidade, m.unidade)}`,
+        `${money(m.precoDaProximaSaida)}/${m.unidade.toLowerCase()}`,
+      ].join(' · '),
+    }))
+    if (g.idEstoque && !material) {
+      opcoes.unshift({
+        value: g.idEstoque,
+        label: `${g.rotuloEstoque || 'Material'} · usado nesta venda`,
+      })
+    }
+    const previa = previaDe(g)
+    const sim = previa?.sim ?? null
+    const faltante = paraNumero(g.valorUnitarioFaltante)
+    return (
+      <>
+        <div className="lanc-fields-row">
+          <div className="field">
+            <label>Item da venda</label>
+            <SearchableSelect
+              value={g.itemKey}
+              options={opcoesItemVenda}
+              onChange={(itemKey) => alterarGasto(g.key, { itemKey })}
+            />
+          </div>
+          <div className="field grow">
+            <label>Material do estoque</label>
+            <SearchableSelect
+              value={g.idEstoque}
+              required={incluirGastos}
+              disabled={estoqueDisp == null}
+              placeholder={estoqueDisp == null ? 'Carregando o estoque…' : 'Busque o material…'}
+              emptyMessage="Nenhum material com saldo"
+              options={opcoes}
+              onChange={(idEstoque) =>
+                alterarGasto(g.key, { idEstoque, valorUnitarioFaltante: '' })
+              }
+            />
+          </div>
+        </div>
+        <div className="lanc-fields-row compact">
+          <div className="field">
+            <label>Quantas usou? ({unidade.toLowerCase()})</label>
+            <input
+              inputMode="decimal"
+              value={g.quantidade}
+              onChange={(e) => alterarGasto(g.key, { quantidade: e.target.value })}
+              required={incluirGastos}
+            />
+          </div>
+          <div className="field">
+            <label>Custo calculado</label>
+            <input
+              className="lanc-computed"
+              readOnly
+              tabIndex={-1}
+              value={sim ? money(custoDoGasto(g)) : '—'}
+            />
+          </div>
+          <button
+            type="button"
+            className="btn-ghost lanc-remove"
+            aria-label="Remover gasto"
+            onClick={() => setGastos((prev) => prev.filter((x) => x.key !== g.key))}
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+        {g.idEstoque && paraNumero(g.quantidade) > 0 && !previa && (
+          <p className="lanc-muted">
+            <GlaziaSpinner size={14} /> Calculando o custo…
+          </p>
+        )}
+        {previa?.erro && <p className="lanc-error">{previa.erro}</p>}
+        {sim && sim.quantidade > 0 && (
+          <p className="gasto-estoque-previa">
+            {formatQtd(sim.quantidade, unidade)} do estoque custaram{' '}
+            <strong>{money(sim.valor)}</strong> ({NOME_METODO[sim.metodo].toLowerCase()}
+            {sim.mantemCustoAnterior ? ', mantido do lançamento original' : ''}).{' '}
+            {sim.faltam === 0 &&
+              `Ficam ${formatQtd(Math.max(sim.disponivel - sim.quantidade, 0), unidade)} no estoque.`}
+          </p>
+        )}
+        {sim && sim.faltam > 0 && (
+          <div className="notice" data-tone="warn">
+            <div className="estoque-form">
+              <span>
+                {sim.disponivel > 0
+                  ? `O estoque só tem ${formatQtd(sim.disponivel, unidade)}. `
+                  : 'Este material acabou no estoque. '}
+                Faltam <strong>{formatQtd(sim.faltam, unidade)}</strong>: quanto você pagou por
+                unidade nas que faltaram? Esse valor sai do caixa na data da venda.
+              </span>
+              <div className="lanc-fields-row compact">
+                <div className="field">
+                  <label>Pagou por unidade no que faltou (R$)</label>
+                  <input
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    value={g.valorUnitarioFaltante}
+                    onChange={(e) =>
+                      alterarGasto(g.key, { valorUnitarioFaltante: e.target.value })
+                    }
+                    required={incluirGastos}
+                  />
+                </div>
+                <div className="field">
+                  <label>Sai do caixa</label>
+                  <input
+                    className="lanc-computed"
+                    readOnly
+                    tabIndex={-1}
+                    value={money(faltante > 0 ? Math.round(sim.faltam * faltante * 100) / 100 : 0)}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </>
+    )
   }
 
   return (
@@ -1578,6 +1875,7 @@ function FormVenda({
                   return
                 }
                 void carregarTiposCusto()
+                carregarEstoque()
               }}
             />
             Incluir gastos nestes itens (custos variáveis atrelados à venda e ao
@@ -1587,6 +1885,7 @@ function FormVenda({
           {incluirGastos && (
             <fieldset className="lanc-fieldset soft">
               <legend>Gastos</legend>
+              {temGastoDoEstoque && <AlertaCustoReposicao compacto />}
               {gastos.map((g) => {
                 const isOutros = g.tipoCusto.toUpperCase() === 'OUTROS'
                 const linhasTipo = linhasCustoPorTipo[g.tipoCusto] ?? []
@@ -1595,6 +1894,43 @@ function FormVenda({
                 const itensCusto = custosDoGasto(g)
                 return (
                 <div key={g.key} className="lanc-gasto-block">
+                  <div
+                    className="gasto-origem"
+                    role="group"
+                    aria-label="De onde veio este material?"
+                  >
+                    <button
+                      type="button"
+                      className="gasto-origem-opcao"
+                      aria-pressed={g.origem === 'COMPRA'}
+                      onClick={() => mudarOrigem(g.key, 'COMPRA')}
+                    >
+                      <strong>Comprado para esta venda</strong>
+                      <span>Você informa o valor. Sai do caixa na data da venda.</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="gasto-origem-opcao"
+                      aria-pressed={g.origem === 'ESTOQUE'}
+                      disabled={
+                        g.origem !== 'ESTOQUE' &&
+                        estoqueDisp != null &&
+                        estoqueDisp.length === 0
+                      }
+                      onClick={() => mudarOrigem(g.key, 'ESTOQUE')}
+                    >
+                      <strong>Saiu do estoque</strong>
+                      <span>
+                        {estoqueDisp != null && estoqueDisp.length === 0
+                          ? 'Nada no estoque agora.'
+                          : 'Diga quantas unidades usou: o Glazia calcula o custo.'}
+                      </span>
+                    </button>
+                  </div>
+                  {g.origem === 'ESTOQUE' ? (
+                    blocoEstoque(g)
+                  ) : (
+                  <>
                   <div className="lanc-fields-row">
                     <div className="field">
                       <label>Item da venda</label>
@@ -1746,6 +2082,8 @@ function FormVenda({
                       <Trash2 size={16} />
                     </button>
                   </div>
+                  </>
+                  )}
                 </div>
                 )
               })}
@@ -1754,6 +2092,7 @@ function FormVenda({
                 className="btn btn-ghost lanc-add-row"
                 onClick={() => {
                   void carregarTiposCusto()
+                  carregarEstoque()
                   setGastos((prev) => [
                     ...prev,
                     emptyGasto(itens[0]?.key ?? ''),

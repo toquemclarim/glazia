@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { CorteMesField } from '../components/CorteMesField'
+import { MetodoEstoqueCard } from '../components/MetodoEstoqueCard'
 import { alterarPeriodoMes } from '../services/api'
 import { useApp } from '../context/AppContext'
 import { supabase, traduzirErroAuth } from '../lib/supabase'
@@ -281,6 +282,8 @@ export function Conta() {
           )}
         </button>
       </form>
+
+      {usuario?.cargo === 'DIRETOR' && <MetodoEstoqueCard />}
 
       <div className="conta-grid">
         <form

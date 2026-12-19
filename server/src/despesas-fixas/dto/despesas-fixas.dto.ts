@@ -109,6 +109,16 @@ export class AtualizarDespesaFixaDto {
   @IsOptional()
   @IsBoolean()
   retroativoPago?: boolean;
+
+  /**
+   * Resposta à pergunta feita quando o dia de vencimento muda e a parcela do
+   * período atual já venceu sem ser paga: true = ela passa para o dia novo;
+   * false = fica na data antiga. Ausente nesse caso, a API devolve 409
+   * ESCOLHER_VENCIMENTO_PARCELA com as duas datas.
+   */
+  @IsOptional()
+  @IsBoolean()
+  parcelaAtualNoNovoDia?: boolean;
 }
 
 export class MarcarPagoDto {

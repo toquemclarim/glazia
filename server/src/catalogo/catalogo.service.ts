@@ -178,17 +178,26 @@ export class CatalogoService {
 
   async listarTiposCusto() {
     const table = this.db.catalogTable('ctl_custos');
-    const rows = await this.db.query<{ tipo_custo: string; qtd: number }>(`
-      SELECT tipo_custo, COUNT(*) AS qtd
-      FROM ${table}
-      WHERE ativo = TRUE
-      GROUP BY tipo_custo
-      ORDER BY tipo_custo
+    const rows = await this.db.query<{
+      tipo_custo: string;
+      qtd: number;
+      estocavel: boolean;
+    }>(`
+      SELECT c.tipo_custo, COUNT(*) AS qtd,
+             COALESCE(BOOL_OR(UPPER(t.grupo_bi) = 'MATERIAL'), FALSE) AS estocavel
+      FROM ${table} c
+      LEFT JOIN ${this.db.catalogTable('dim_tipo_custo')} t
+        ON UPPER(t.codigo) = UPPER(c.tipo_custo)
+      WHERE c.ativo = TRUE
+      GROUP BY c.tipo_custo
+      ORDER BY c.tipo_custo
     `);
     return {
       itens: rows.map((r) => ({
         tipoCusto: r.tipo_custo,
         quantidade: Number(r.qtd),
+        /** Material: pode ir para o estoque. */
+        estocavel: Boolean(r.estocavel),
       })),
     };
   }

@@ -117,6 +117,8 @@ export class AnalyticsService {
         WHERE c.id_empresa = @empresaId
           AND c.data_emissao_nf >= @mesInicio AND c.data_emissao_nf < @mesFim
           AND ${sqlCustoVisivel('c', vendas)}
+          -- Compra para o estoque só vira custo quando o material é usado.
+          AND COALESCE(c.natureza, '') <> 'COMPRA_ESTOQUE'
       ),
       /*
        * Competência do período comercial: o valor é o da parcela gravada
@@ -203,14 +205,16 @@ export class AnalyticsService {
       valor_unitario: number | null;
       valor_total_custo: number;
       observacao: string | null;
+      natureza: string | null;
     }>(
       `
       SELECT
         id_custo, data_emissao_nf, tipo_custo, linha_produto,
-        quantidade, valor_unitario, valor_total_custo, observacao
+        quantidade, valor_unitario, valor_total_custo, observacao, natureza
       FROM ${custos}
       WHERE id_empresa = @empresaId
         AND id_venda IS NULL
+        AND COALESCE(natureza, '') <> 'COMPRA_ESTOQUE'
         AND data_emissao_nf >= @mesInicio
         AND data_emissao_nf < @mesFim
         AND ${sqlDataVisivel('data_emissao_nf')}
@@ -241,6 +245,8 @@ export class AnalyticsService {
         quantidade,
         valorUnitario,
         valor,
+        /** PERDA_ESTOQUE = falta na contagem; NULL = despesa do mês. */
+        natureza: r.natureza ?? null,
       };
     });
   }

@@ -21,16 +21,16 @@ import {
   MarcarPagoDto,
 } from './dto/despesas-fixas.dto';
 
-/** Lançar parcelas passadas como pagas mexe no caixa: exige caixa:editar. */
-function assertPodeRetroativo(
-  body: { retroativoPago?: boolean },
-  permissoes: MapaPermissoes,
-) {
-  if (body.retroativoPago && !atendeAlguma(permissoes, ['caixa:editar'])) {
+/**
+ * Lançar parcelas passadas como pagas, ou apagar pagamentos ao remover,
+ * mexe no caixa: exige caixa:editar.
+ */
+function assertPodeMexerNoCaixa(mexe: boolean, permissoes: MapaPermissoes) {
+  if (mexe && !atendeAlguma(permissoes, ['caixa:editar'])) {
     throw new ForbiddenException({
       statusCode: 403,
       code: 'SEM_PERMISSAO',
-      message: 'Seu cargo não pode lançar pagamentos no caixa',
+      message: 'Seu cargo não pode lançar nem apagar pagamentos no caixa',
       exige: ['caixa:editar'],
     });
   }
@@ -76,7 +76,7 @@ export class DespesasFixasController {
     @PermissoesAtuais() permissoes: MapaPermissoes,
     @Body() body: CriarDespesaFixaDto,
   ) {
-    assertPodeRetroativo(body, permissoes);
+    assertPodeMexerNoCaixa(Boolean(body.retroativoPago), permissoes);
     return this.service.criar(auth, body);
   }
 
@@ -103,13 +103,21 @@ export class DespesasFixasController {
     @PermissoesAtuais() permissoes: MapaPermissoes,
     @Body() body: AtualizarDespesaFixaDto,
   ) {
-    assertPodeRetroativo(body, permissoes);
+    assertPodeMexerNoCaixa(Boolean(body.retroativoPago), permissoes);
     return this.service.atualizar(auth, id, body);
   }
 
+  /** `?descartarPagamentos=true`: cadastro feito por engano, pagamentos saem do caixa. */
   @Permissao('custos_fixos:editar')
   @Delete(':id')
-  remover(@CurrentAuth() auth: AuthContext, @Param('id') id: string) {
-    return this.service.remover(auth, id);
+  remover(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+    @PermissoesAtuais() permissoes: MapaPermissoes,
+    @Query('descartarPagamentos') descartarPagamentos?: string,
+  ) {
+    const descartar = descartarPagamentos === 'true';
+    assertPodeMexerNoCaixa(descartar, permissoes);
+    return this.service.remover(auth, id, descartar);
   }
 }

@@ -6,6 +6,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../auth/auth-context';
 import { DatabaseService, type Queryable } from '../database/database.service';
+import { EstoqueService, type SaidaAnterior } from '../estoque/estoque.service';
 import {
   carregarDiaInicioPeriodo,
   carregarRecorteAnalise,
@@ -51,6 +52,15 @@ function catalogProductId(idProdutoCatalogo: number): string {
 /** Insumo do catálogo consumido fora de uma venda (estoque ou custo avulso). */
 function catalogCostProductId(idCustoCatalogo: number): string {
   return `custo_cat_${idCustoCatalogo}`;
+}
+
+/** Gasto que sai do estoque em vez de ser comprado para a venda. */
+function doEstoque(g: GastoItemDto): boolean {
+  return g.origem === 'ESTOQUE';
+}
+
+function q4(n: number): number {
+  return Math.round(Number(n) * 10_000) / 10_000;
 }
 
 /** Quantidade × unitário, com total arredondado em 2 casas. */
@@ -110,7 +120,10 @@ function novoIdFluxo(): string {
 
 @Injectable()
 export class LancamentosService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly estoque: EstoqueService,
+  ) {}
 
   private async recorte(empresaId: string) {
     return carregarRecorteAnalise(this.db, empresaId);
@@ -331,7 +344,7 @@ export class LancamentosService {
     const itemRows = resolved.map(({ item, slots }) => {
       const idVendaItem = `vit_${randomUUID().replace(/-/g, '')}`;
       const total = item.quantidade * item.valorUnitario;
-      const gastos = item.gastos ?? [];
+      const gastos = (item.gastos ?? []).filter((g) => !doEstoque(g));
       const custoTotal = gastos.reduce(
         (a, g) => a + valoresDoGasto(g).valorTotal,
         0,
@@ -364,7 +377,7 @@ export class LancamentosService {
 
     const custoRows: Record<string, unknown>[] = [];
     for (const { idVendaItem, item } of itemRows) {
-      for (const gasto of item.gastos ?? []) {
+      for (const gasto of (item.gastos ?? []).filter((g) => !doEstoque(g))) {
         custoRows.push(
           this.buildCustoRow(auth, {
             gasto,
@@ -457,8 +470,8 @@ export class LancamentosService {
       );
     }
 
-    // Venda, itens, custos e previsão de recebimento entram ou falham juntos.
-    await this.db.transaction(async (tx) => {
+    // Venda, itens, custos, estoque e previsão de recebimento entram ou falham juntos.
+    const usoEstoque = await this.db.transaction(async (tx) => {
       await this.upsertDimProdutos(tx, dimProdutos);
       await this.ensurePlanoContas(
         tx,
@@ -480,6 +493,13 @@ export class LancamentosService {
       if (fluxoRows.length) {
         await tx.insert(this.db.table('fato_fluxo_caixa'), fluxoRows);
       }
+      return this.lancarGastosDeEstoque(tx, auth, {
+        idVenda,
+        dataVenda,
+        agora,
+        itens: itemRows,
+        anteriores: [],
+      });
     });
 
     return {
@@ -491,8 +511,8 @@ export class LancamentosService {
         dto.dataPrevisaoRecebimento ?? dataPagamentoSinal ?? dataVenda,
       valorTotal,
       qtdItens: dto.itens.length,
-      qtdGastos: custoRows.length,
-      mensagem: `Venda lançada para ${cliente.nome}`,
+      qtdGastos: custoRows.length + usoEstoque.gastos,
+      mensagem: `Venda lançada para ${cliente.nome}${usoEstoque.mensagem}`,
     };
   }
 
@@ -594,10 +614,11 @@ export class LancamentosService {
       tipo_custo: string | null;
       linha_produto: string | null;
       data_emissao_nf: string | null;
+      natureza: string | null;
     }>(
       `
       SELECT id_custo, id_venda_item, valor_total_custo, quantidade, valor_unitario,
-             observacao, tipo_custo, linha_produto, data_emissao_nf
+             observacao, tipo_custo, linha_produto, data_emissao_nf, natureza
       FROM ${custos}
       WHERE id_empresa = @empresaId
         AND id_venda = @idVenda
@@ -634,6 +655,8 @@ export class LancamentosService {
         valor: number;
         quantidade: number;
         valorUnitario: number;
+        /** ESTOQUE = saiu do estoque; COMPRA = comprado para a venda. */
+        origem: 'COMPRA' | 'ESTOQUE';
       }>
     >();
     const custosDaVenda: Array<{
@@ -678,6 +701,7 @@ export class LancamentosService {
         valor,
         quantidade,
         valorUnitario,
+        origem: c.natureza === 'CONSUMO_ESTOQUE' ? 'ESTOQUE' : 'COMPRA',
       });
       gastosPorItem.set(c.id_venda_item, list);
     }
@@ -852,7 +876,7 @@ export class LancamentosService {
     const itemRows = resolved.map(({ item, slots }) => {
       const idVendaItem = `vit_${randomUUID().replace(/-/g, '')}`;
       const total = item.quantidade * item.valorUnitario;
-      const gastos = item.gastos ?? [];
+      const gastos = (item.gastos ?? []).filter((g) => !doEstoque(g));
       const custoTotal = gastos.reduce(
         (a, g) => a + valoresDoGasto(g).valorTotal,
         0,
@@ -885,7 +909,7 @@ export class LancamentosService {
 
     const custoRows: Record<string, unknown>[] = [];
     for (const { idVendaItem, item } of itemRows) {
-      for (const gasto of item.gastos ?? []) {
+      for (const gasto of (item.gastos ?? []).filter((g) => !doEstoque(g))) {
         custoRows.push(
           this.buildCustoRow(auth, {
             gasto,
@@ -906,7 +930,7 @@ export class LancamentosService {
     const custos = this.db.table('fato_custos_operacionais');
     const fluxo = this.db.table('fato_fluxo_caixa');
 
-    await this.db.transaction(async (tx) => {
+    const usoEstoque = await this.db.transaction(async (tx) => {
       await this.upsertDimProdutos(tx, dimProdutos);
       await this.ensurePlanoContas(
         tx,
@@ -915,6 +939,13 @@ export class LancamentosService {
         'RECEITA',
         'Vendas',
         'Recebimento de vendas',
+      );
+
+      // O material que a venda tirou volta ao estoque antes de recriar os itens.
+      const anteriores = await this.estoque.devolverDaVenda(
+        tx,
+        auth.empresaId,
+        idVenda,
       );
 
       // Custos de item e os próprios itens são recriados; custos avulsos da venda ficam.
@@ -967,6 +998,13 @@ export class LancamentosService {
         await tx.insert(custos, custoRows);
         await this.inserirSaidasDeCustos(tx, auth, custoRows, agora);
       }
+      const uso = await this.lancarGastosDeEstoque(tx, auth, {
+        idVenda,
+        dataVenda,
+        agora,
+        itens: itemRows,
+        anteriores,
+      });
 
       const parcelas = await tx.query<{
         id_transacao: string;
@@ -1100,6 +1138,7 @@ export class LancamentosService {
           );
         }
       }
+      return uso;
     });
 
     return {
@@ -1110,9 +1149,9 @@ export class LancamentosService {
       dataPrevisaoRecebimento: dto.dataPrevisaoRecebimento,
       valorTotal,
       qtdItens: dto.itens.length,
-      qtdGastos: custoRows.length,
+      qtdGastos: custoRows.length + usoEstoque.gastos,
       jaRecebido: atual.jaRecebido,
-      mensagem: `Venda atualizada · ${cliente.nome}`,
+      mensagem: `Venda atualizada · ${cliente.nome}${usoEstoque.mensagem}`,
     };
   }
 
@@ -1154,6 +1193,8 @@ export class LancamentosService {
     );
 
     await this.db.transaction(async (tx) => {
+      // O material usado na venda volta ao estoque.
+      await this.estoque.devolverDaVenda(tx, auth.empresaId, idVenda);
       await tx.query(
         `
         DELETE FROM ${fluxo}
@@ -1192,7 +1233,22 @@ export class LancamentosService {
     }
     const agora = new Date().toISOString();
 
-    let mensagem = 'Custo incluído em estoque e gravado no analytics';
+    const paraEstoque = !dto.associadoAVenda && dto.paraEstoque === true;
+    if (paraEstoque) {
+      const material = await this.estoque.itemDeMaterial(
+        this.db,
+        dto.idCustoCatalogo,
+      );
+      if (!material) {
+        throw new BadRequestException(
+          'Só material (vidro, perfil, ferragem, acessório…) vai para o estoque. Lance este custo como despesa do mês.',
+        );
+      }
+    }
+
+    let mensagem = paraEstoque
+      ? 'Compra lançada no estoque. Saiu do caixa hoje e entra na análise quando o material for usado numa venda.'
+      : 'Custo lançado como despesa do mês: entrou na análise e saiu do caixa.';
     if (dto.associadoAVenda) {
       if (!dto.idVenda) {
         throw new NotFoundException('Informe a venda para associar o custo');
@@ -1238,11 +1294,24 @@ export class LancamentosService {
       destino: dto.associadoAVenda ? 'VENDA' : 'ESTOQUE',
       observacaoExtra: dto.observacao,
     });
+    const gravado = {
+      ...row,
+      natureza: paraEstoque ? 'COMPRA_ESTOQUE' : null,
+    };
 
     await this.db.transaction(async (tx) => {
       await this.ensureProdutoDeCusto(tx, auth.empresaId, dto.idCustoCatalogo);
-      await tx.insert(this.db.table('fato_custos_operacionais'), [row]);
-      await this.inserirSaidasDeCustos(tx, auth, [row], agora);
+      await tx.insert(this.db.table('fato_custos_operacionais'), [gravado]);
+      await this.inserirSaidasDeCustos(tx, auth, [gravado], agora);
+      if (paraEstoque) {
+        await this.estoque.registrarCompra(tx, auth, {
+          idCusto: String(row.id_custo),
+          idCustoCatalogo: dto.idCustoCatalogo,
+          quantidade: Number(row.quantidade),
+          valor: Number(row.valor_total_custo),
+          data: dataCusto,
+        });
+      }
     });
 
     return {
@@ -1250,6 +1319,7 @@ export class LancamentosService {
       associadoAVenda: dto.associadoAVenda,
       idVenda: dto.idVenda ?? null,
       destino: dto.associadoAVenda ? 'VENDA' : 'ESTOQUE',
+      paraEstoque,
       mensagem,
     };
   }
@@ -1311,9 +1381,11 @@ export class LancamentosService {
       observacao: string | null;
       cliente: string | null;
       data_venda: string | null;
+      natureza: string | null;
     }>(
       `
       SELECT
+        c.natureza,
         c.id_custo,
         c.id_venda,
         c.data_emissao_nf,
@@ -1363,6 +1435,7 @@ export class LancamentosService {
     const row = await this.buscarCustoEstoqueOuFalhar(auth.empresaId, idCusto);
     await this.assertCustoVisivel(auth.empresaId, row);
     this.assertCustoAvulso(row);
+    this.assertCustoEditavel(row);
 
     const { quantidade, valorUnitario, valorTotal } = valoresDoGasto({
       quantidade: dto.quantidade,
@@ -1391,6 +1464,14 @@ export class LancamentosService {
     const agora = new Date().toISOString();
     const custos = this.db.table('fato_custos_operacionais');
     await this.db.transaction(async (tx) => {
+      if (row.natureza === 'COMPRA_ESTOQUE') {
+        // Só enquanto nada da compra saiu do estoque.
+        await this.estoque.atualizarCompra(tx, auth.empresaId, idCusto, {
+          quantidade,
+          valor: valorTotal,
+          data: dataCusto ?? this.asDateString(row.data_emissao_nf),
+        });
+      }
       await tx.update(
         custos,
         {
@@ -1464,12 +1545,19 @@ export class LancamentosService {
     const row = await this.buscarCustoEstoqueOuFalhar(auth.empresaId, idCusto);
     await this.assertCustoVisivel(auth.empresaId, row);
     this.assertCustoAvulso(row);
+    this.assertCustoEditavel(row);
 
     const custos = this.db.table('fato_custos_operacionais');
     // A saída de caixa do custo cai junto (FK ON DELETE CASCADE).
-    await this.db.remove(custos, {
-      id_custo: idCusto,
-      id_empresa: auth.empresaId,
+    await this.db.transaction(async (tx) => {
+      if (row.natureza === 'COMPRA_ESTOQUE') {
+        // Só enquanto nada da compra saiu do estoque.
+        await this.estoque.removerCompra(tx, auth.empresaId, idCusto);
+      }
+      await tx.remove(custos, {
+        id_custo: idCusto,
+        id_empresa: auth.empresaId,
+      });
     });
 
     return {
@@ -1494,6 +1582,15 @@ export class LancamentosService {
       : dataVisivel(row.data_emissao_nf, analiseInicio);
     if (!visivel) {
       throw new NotFoundException('Custo não encontrado');
+    }
+  }
+
+  /** Perda na contagem é ajuste do estoque: não se edita como custo. */
+  private assertCustoEditavel(row: { natureza: string | null }) {
+    if (row.natureza === 'PERDA_ESTOQUE') {
+      throw new BadRequestException(
+        'Esta perda veio da contagem do estoque e não pode ser alterada aqui.',
+      );
     }
   }
 
@@ -1522,12 +1619,13 @@ export class LancamentosService {
       observacao: string | null;
       cliente: string | null;
       data_venda: string | null;
+      natureza: string | null;
     }>(
       `
       SELECT
         c.id_custo, c.id_venda, c.id_venda_item, c.data_emissao_nf, c.tipo_custo,
         c.linha_produto, c.quantidade, c.valor_unitario, c.valor_total_custo,
-        c.observacao, cl.nome AS cliente, v.data_venda
+        c.observacao, cl.nome AS cliente, v.data_venda, c.natureza
       FROM ${custos} c
       LEFT JOIN ${vendas} v
         ON v.id_venda = c.id_venda AND v.id_empresa = c.id_empresa
@@ -1556,6 +1654,7 @@ export class LancamentosService {
     observacao: string | null;
     cliente?: string | null;
     data_venda?: string | null;
+    natureza?: string | null;
   }) {
     const valor = Number(r.valor_total_custo ?? 0);
     const quantidade =
@@ -1581,6 +1680,8 @@ export class LancamentosService {
       valorUnitario,
       valor,
       idCustoCatalogo: parsed.idCustoCatalogo,
+      /** NULL = despesa do mês; COMPRA_ESTOQUE; PERDA_ESTOQUE. */
+      natureza: r.natureza ?? null,
       associadoAVenda: Boolean(r.id_venda),
       idVenda: r.id_venda ?? null,
       cliente: r.cliente?.trim() || null,
@@ -1610,6 +1711,7 @@ export class LancamentosService {
     observacao: string | null;
     cliente?: string | null;
     data_venda?: string | null;
+    natureza?: string | null;
   }) {
     const resumo = this.mapCustoEstoqueResumo(r);
     return {
@@ -1859,6 +1961,134 @@ export class LancamentosService {
     return idProduto;
   }
 
+  /**
+   * Gastos "saiu do estoque" da venda: baixa quantidade e valor do estoque
+   * pelo método da empresa. O que o estoque não cobre vira compra para a
+   * venda pelo preço informado (sai do caixa). Edição: o mesmo uso de antes
+   * repete o custo da época.
+   */
+  private async lancarGastosDeEstoque(
+    tx: Queryable,
+    auth: AuthContext,
+    opts: {
+      idVenda: string;
+      dataVenda: string;
+      agora: string;
+      itens: Array<{ idVendaItem: string; item: ItemVendaDto }>;
+      anteriores: SaidaAnterior[];
+    },
+  ): Promise<{ gastos: number; mensagem: string }> {
+    const sobra = [...opts.anteriores];
+    let gastos = 0;
+    let valorEstoque = 0;
+    let valorFaltou = 0;
+
+    for (const { idVendaItem, item } of opts.itens) {
+      for (const gasto of (item.gastos ?? []).filter(doEstoque)) {
+        const quantidade = q4(gasto.quantidade);
+        const idx = sobra.findIndex(
+          (a) =>
+            a.idCustoCatalogo === Number(gasto.idCustoCatalogo) &&
+            q4(a.quantidade) === quantidade,
+        );
+        const repetir = idx >= 0 ? sobra.splice(idx, 1)[0] : undefined;
+        const idProdutoConsumido = catalogProductId(item.idProdutoCatalogo);
+        const saida = await this.estoque.retirar(tx, auth, {
+          idCustoCatalogo: Number(gasto.idCustoCatalogo),
+          quantidade,
+          data: opts.dataVenda,
+          tipo: 'CONSUMO_VENDA',
+          idVenda: opts.idVenda,
+          idVendaItem,
+          idProdutoConsumido,
+          linhaProduto: item.linha,
+          agora: opts.agora,
+          repetir,
+        });
+        if (saida.quantidade > 0) {
+          gastos += 1;
+          valorEstoque += saida.valor;
+        }
+        if (saida.faltam <= 0) continue;
+
+        const unitario = Number(gasto.valorUnitarioFaltante);
+        if (gasto.valorUnitarioFaltante == null || !(unitario > 0)) {
+          throw new BadRequestException({
+            statusCode: 400,
+            code: 'ESTOQUE_INSUFICIENTE',
+            message: `Faltam ${saida.faltam.toLocaleString('pt-BR')} de "${gasto.descricao}" no estoque. Informe quanto foi pago por unidade no que faltou: esse valor sai do caixa.`,
+            idCustoCatalogo: Number(gasto.idCustoCatalogo),
+            faltam: saida.faltam,
+          });
+        }
+        const row = this.buildCustoRow(auth, {
+          gasto: {
+            ...gasto,
+            origem: 'COMPRA',
+            quantidade: saida.faltam,
+            valorUnitario: unitario,
+            valor: saida.faltam * unitario,
+          },
+          data: opts.dataVenda,
+          agora: opts.agora,
+          idVenda: opts.idVenda,
+          idVendaItem,
+          linhaProduto: item.linha,
+          idProdutoConsumido,
+          destino: 'ITEM_VENDA',
+          observacaoExtra: 'Faltou no estoque: comprado para esta venda',
+        });
+        await tx.insert(this.db.table('fato_custos_operacionais'), [row]);
+        await this.inserirSaidasDeCustos(tx, auth, [row], opts.agora);
+        gastos += 1;
+        valorFaltou += Number(row.valor_total_custo);
+      }
+    }
+
+    if (!gastos) return { gastos: 0, mensagem: '' };
+    await this.recalcularCustoDosItens(tx, auth.empresaId, opts.idVenda);
+    const reais = (v: number) =>
+      v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const partes = [
+      valorEstoque > 0 ? `${reais(valorEstoque)} de material do estoque` : null,
+      valorFaltou > 0
+        ? `${reais(valorFaltou)} do que faltou saiu do caixa`
+        : null,
+    ].filter(Boolean);
+    return {
+      gastos,
+      mensagem: partes.length ? ` · ${partes.join(' · ')}` : '',
+    };
+  }
+
+  /** Custo estimado do item = soma dos custos gravados nele (compra + estoque). */
+  private async recalcularCustoDosItens(
+    tx: Queryable,
+    empresaId: string,
+    idVenda: string,
+  ) {
+    await tx.query(
+      `
+      UPDATE ${this.db.table('fato_venda_item')} i
+      SET custo_total_estimado = NULLIF(c.total, 0),
+          custo_unitario_estimado = CASE
+            WHEN i.quantidade > 0 THEN c.total / i.quantidade
+          END
+      FROM (
+        SELECT id_venda_item, SUM(valor_total_custo) AS total
+        FROM ${this.db.table('fato_custos_operacionais')}
+        WHERE id_empresa = @empresaId
+          AND id_venda = @idVenda
+          AND id_venda_item IS NOT NULL
+        GROUP BY id_venda_item
+      ) c
+      WHERE i.id_venda_item = c.id_venda_item
+        AND i.id_empresa = @empresaId
+    `,
+      { empresaId, idVenda },
+    );
+  }
+
   private buildCustoRow(
     auth: AuthContext,
     opts: {
@@ -1947,6 +2177,10 @@ export class LancamentosService {
     custos: Record<string, unknown>[],
     agora: string,
   ) {
+    // Uso do estoque e perda na contagem não saem do caixa (já saiu na compra).
+    custos = custos.filter(
+      (c) => c.natureza !== 'CONSUMO_ESTOQUE' && c.natureza !== 'PERDA_ESTOQUE',
+    );
     if (!custos.length) return;
     await this.ensurePlanoContas(
       tx,

@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   BarChart3,
+  Boxes,
   CalendarClock,
   Check,
   ChevronRight,
@@ -82,6 +83,7 @@ export function Home() {
     podeOperar,
     podeAnalisar,
     podeGestaoFinanceira,
+    podeEstoque,
     navigateWithLoading,
   } = useApp()
   const { startFlow, maybeAutoStartWelcome, maybeAutoStartSinalTour } = useTour()
@@ -247,8 +249,16 @@ export function Home() {
         icon: Receipt,
         liberado: podeGestaoFinanceira,
       },
+      {
+        path: '/estoque',
+        titulo: 'Estoque',
+        descricao: 'Quanto material você tem, quanto ele custou e o que cada venda usou.',
+        icon: Boxes,
+        liberado: podeEstoque,
+        novidade: true,
+      },
     ],
-    [podeOperar, podeAnalisar, podeGestaoFinanceira],
+    [podeOperar, podeAnalisar, podeGestaoFinanceira, podeEstoque],
   )
 
   const abrir = (path: string, liberado: boolean) => {

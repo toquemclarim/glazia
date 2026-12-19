@@ -21,6 +21,7 @@ import { ContaConfirmada } from './pages/ContaConfirmada'
 import { CriarConta } from './pages/CriarConta'
 import { DefinirSenha } from './pages/DefinirSenha'
 import { DespesasFixas } from './pages/DespesasFixas'
+import { Estoque } from './pages/Estoque'
 import { Equipe } from './pages/Equipe'
 import { Home } from './pages/Home'
 import { Lancamentos } from './pages/Lancamentos'
@@ -146,6 +147,7 @@ function AppRoutes() {
     podeAnalisar,
     podeGestaoFinanceira,
     podeGestaoEquipe,
+    podeEstoque,
     recuperandoSenha,
   } = useApp()
   const { pathname } = useLocation()
@@ -262,6 +264,14 @@ function AppRoutes() {
           element={
             <PrivateRoute allow={podeGestaoFinanceira}>
               <DespesasFixas />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/estoque"
+          element={
+            <PrivateRoute allow={podeEstoque}>
+              <Estoque />
             </PrivateRoute>
           }
         />

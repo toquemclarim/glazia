@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -59,6 +60,111 @@ export function datasRetroativas(
   hoje: string,
 ): string[] {
   return vencimentos.filter((d) => d >= inicio && d < hoje);
+}
+
+/** 2026-12-15 → 15/12/2026 */
+function formatarDia(ymd: string): string {
+  return ymd.slice(0, 10).split('-').reverse().join('/');
+}
+
+/** Período comercial (YYYY-MM) em que cai um vencimento. */
+export function periodoDoVencimento(data: string, diaInicio: number): string {
+  return mesAtualComercial(diaInicio, instanteDoDia(data.slice(0, 10)));
+}
+
+/**
+ * Vencimentos futuros que a regeração cria. Um custo fixo tem no máximo uma
+ * parcela por período: período que já tem parcela (paga, vencida ou prevista)
+ * não ganha outra, mesmo que o dia de vencimento tenha mudado.
+ */
+export function datasParaRegerar(
+  vencimentos: string[],
+  ocupadas: string[],
+  hoje: string,
+  diaInicio: number,
+): string[] {
+  const periodos = new Set(
+    ocupadas.map((d) => periodoDoVencimento(d, diaInicio)),
+  );
+  return vencimentos.filter((d) => {
+    if (d < hoje) return false;
+    const periodo = periodoDoVencimento(d, diaInicio);
+    if (periodos.has(periodo)) return false;
+    periodos.add(periodo);
+    return true;
+  });
+}
+
+type ParcelaExistente = {
+  id_transacao: string;
+  data_vencimento: string;
+  status_financeiro: string;
+  valor_previsto: number;
+};
+
+/**
+ * Ao mudar o dia de vencimento, a parcela do período atual fica em dúvida
+ * quando é a única do período, já venceu, não foi paga e o dia novo cai em
+ * outra data. Só quem usa sabe se ela continua na data antiga ou se muda.
+ * Parcela que ainda vai vencer não entra: segue o cadastro sem perguntar.
+ */
+export function parcelaEmDuvida<T extends ParcelaExistente>(
+  parcelasDoPeriodo: T[],
+  novoVencimento: string,
+  hoje: string,
+): T | null {
+  if (parcelasDoPeriodo.length !== 1) return null;
+  const [parcela] = parcelasDoPeriodo;
+  const data = String(parcela.data_vencimento).slice(0, 10);
+  if (!STATUS_EM_ABERTO.has(parcela.status_financeiro.toUpperCase())) {
+    return null;
+  }
+  if (data >= hoje || data === novoVencimento) return null;
+  return parcela;
+}
+
+/**
+ * O que o retroativo faz em cada vencimento passado, por período:
+ * - período sem parcela: cria a parcela paga na data;
+ * - período com parcela paga: nada (já quitado);
+ * - período com parcela em aberto já vencida: quita essa parcela;
+ * - período com parcela em aberto que ainda vai vencer: nada.
+ */
+export function planoRetroativo<T extends ParcelaExistente>(
+  datas: string[],
+  existentes: T[],
+  hoje: string,
+  diaInicio: number,
+): Array<{ data: string; quitar: T | null }> {
+  const porPeriodo = new Map<string, T[]>();
+  for (const parcela of existentes) {
+    const periodo = periodoDoVencimento(parcela.data_vencimento, diaInicio);
+    const lista = porPeriodo.get(periodo) ?? [];
+    lista.push(parcela);
+    porPeriodo.set(periodo, lista);
+  }
+  const plano: Array<{ data: string; quitar: T | null }> = [];
+  for (const data of datas) {
+    const doPeriodo = porPeriodo.get(periodoDoVencimento(data, diaInicio));
+    if (!doPeriodo?.length) {
+      plano.push({ data, quitar: null });
+      continue;
+    }
+    const quitado = doPeriodo.some(
+      (p) => !STATUS_EM_ABERTO.has(p.status_financeiro.toUpperCase()),
+    );
+    if (quitado) continue;
+    const vencida = doPeriodo.find(
+      (p) => String(p.data_vencimento).slice(0, 10) < hoje,
+    );
+    if (vencida) {
+      plano.push({
+        data: String(vencida.data_vencimento).slice(0, 10),
+        quitar: vencida,
+      });
+    }
+  }
+  return plano;
 }
 
 /** Meses à frente gerados no fluxo quando o custo não tem término. */
@@ -192,6 +298,83 @@ export class DespesasFixasService implements OnModuleInit {
 
   private instanteDoDia(ymd: string): Date {
     return instanteDoDia(ymd);
+  }
+
+  /**
+   * Parcela do período atual que a mudança de dia deixa em dúvida (ver
+   * parcelaEmDuvida), com a data que ela teria no dia novo. Null quando não
+   * há o que perguntar ou quando a data nova fica fora da vigência ou antes
+   * do início da análise.
+   */
+  private async parcelaAtualEmDuvida(
+    tx: Queryable,
+    empresaId: string,
+    despesa: DespesaRow,
+  ): Promise<{
+    parcela: ParcelaExistente;
+    vencimentoAtual: string;
+    vencimentoNovo: string;
+  } | null> {
+    const leitor = this.leitorTx(tx);
+    const diaInicio = await carregarDiaInicioPeriodo(leitor, empresaId);
+    const recorte = await carregarRecorteAnalise(leitor, empresaId);
+    const hoje = this.hojeBrasil();
+    const mes = mesAtualComercial(diaInicio, this.instanteDoDia(hoje));
+    const periodo = periodoDoMes(mes, diaInicio);
+    const vencimentoNovo = dataVencimentoNoPeriodo(
+      mes,
+      diaInicio,
+      Number(despesa.dia_vencimento),
+    );
+    if (vencimentoNovo < String(despesa.data_inicio).slice(0, 10)) return null;
+    if (
+      despesa.data_fim &&
+      vencimentoNovo > String(despesa.data_fim).slice(0, 10)
+    ) {
+      return null;
+    }
+    if (recorte.analiseInicio && vencimentoNovo < recorte.analiseInicio) {
+      return null;
+    }
+
+    const parcelas = await tx.query<ParcelaExistente>(
+      `
+      SELECT id_transacao, data_vencimento::text AS data_vencimento,
+             status_financeiro, valor_previsto
+      FROM ${this.db.table('fato_fluxo_caixa')}
+      WHERE id_empresa = @empresaId
+        AND id_despesa_fixa = @idDespesa
+        AND data_vencimento >= @mesInicio::date
+        AND data_vencimento < @mesFim::date
+        AND ${sqlDataVisivel('data_vencimento')}
+        AND UPPER(status_financeiro) <> 'CANCELADO'
+    `,
+      {
+        empresaId,
+        idDespesa: despesa.id_despesa_fixa,
+        mesInicio: periodo.mesInicio,
+        mesFim: periodo.mesFim,
+        analiseInicio: recorte.analiseInicio,
+      },
+    );
+    const parcela = parcelaEmDuvida(parcelas, vencimentoNovo, hoje);
+    if (!parcela) return null;
+    return {
+      parcela,
+      vencimentoAtual: String(parcela.data_vencimento).slice(0, 10),
+      vencimentoNovo,
+    };
+  }
+
+  /**
+   * Leituras de dentro de uma transação vão pela própria transação: pelo pool
+   * seria uma 2ª conexão presa enquanto a 1ª está segura (com o pool cheio, trava).
+   */
+  private leitorTx(tx: Queryable): Pick<DatabaseService, 'query' | 'table'> {
+    return {
+      query: (sql, params) => tx.query(sql, params),
+      table: (n) => this.db.table(n),
+    };
   }
 
   /** Cria a parcela que falta na janela comercial, sem mexer nas que já existem. */
@@ -804,6 +987,23 @@ export class DespesasFixasService implements OnModuleInit {
             : dto.observacao?.trim() || null,
       };
 
+      // Dia de vencimento mudou com a parcela do período já vencida e em
+      // aberto: quem usa escolhe se ela fica na data antiga ou vai para a nova.
+      const duvida =
+        Number(updated.dia_vencimento) !== Number(atual.dia_vencimento)
+          ? await this.parcelaAtualEmDuvida(tx, auth.empresaId, updated)
+          : null;
+      if (duvida && dto.parcelaAtualNoNovoDia === undefined) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'ESCOLHER_VENCIMENTO_PARCELA',
+          message: `A parcela deste período venceu em ${formatarDia(duvida.vencimentoAtual)} e não foi paga. Escolha se ela fica nessa data ou passa para ${formatarDia(duvida.vencimentoNovo)}.`,
+          vencimentoAtual: duvida.vencimentoAtual,
+          vencimentoNovo: duvida.vencimentoNovo,
+          valor: Number(duvida.parcela.valor_previsto),
+        });
+      }
+
       await tx.update(
         this.tabela,
         {
@@ -820,22 +1020,98 @@ export class DespesasFixasService implements OnModuleInit {
         { id_despesa_fixa: id, id_empresa: auth.empresaId },
       );
 
+      // Categoria e nome são classificação, não valor: corrigem também as
+      // parcelas já gravadas (pagas inclusive). Sem isso, a única forma de
+      // corrigir a categoria era excluir e cadastrar de novo, e o pagamento
+      // do cadastro excluído continuava contando junto com o do novo.
+      if (
+        updated.id_plano_contas !== atual.id_plano_contas ||
+        updated.descricao !== atual.descricao
+      ) {
+        await tx.query(
+          `
+          UPDATE ${this.db.table('fato_fluxo_caixa')}
+          SET id_plano_contas = @idPlano,
+              descricao = @descricao,
+              id_usuario_alteracao = @userId,
+              alterado_em = now()
+          WHERE id_empresa = @empresaId
+            AND id_despesa_fixa = @id
+            AND UPPER(status_financeiro) <> 'CANCELADO'
+        `,
+          {
+            idPlano: updated.id_plano_contas,
+            descricao: updated.descricao,
+            userId: auth.userId,
+            empresaId: auth.empresaId,
+            id,
+          },
+        );
+      }
+
       await this.syncFluxoParaDespesa(tx, auth, updated);
+
+      // Depois da regeração (o período continua ocupado pela parcela antiga,
+      // então nada foi criado nele) e antes do retroativo (que quitaria a
+      // parcela se ela continuasse vencida).
+      const parcelaMudou = Boolean(duvida && dto.parcelaAtualNoNovoDia);
+      if (duvida && parcelaMudou) {
+        const hoje = this.hojeBrasil();
+        await tx.query(
+          `
+          UPDATE ${this.db.table('fato_fluxo_caixa')}
+          SET data_vencimento = @novo::date,
+              data_competencia = @novo::date,
+              status_financeiro = @status,
+              id_usuario_alteracao = @userId,
+              alterado_em = now()
+          WHERE id_transacao = @idTransacao
+            AND id_empresa = @empresaId
+            AND UPPER(status_financeiro) IN ('PREVISTO', 'PENDENTE', 'ABERTO', 'VENCIDO')
+        `,
+          {
+            novo: duvida.vencimentoNovo,
+            status: duvida.vencimentoNovo < hoje ? 'VENCIDO' : 'PREVISTO',
+            userId: auth.userId,
+            idTransacao: duvida.parcela.id_transacao,
+            empresaId: auth.empresaId,
+          },
+        );
+      }
+
       const retro = dto.retroativoPago
         ? await this.lancarRetroativoPago(tx, auth, updated)
         : null;
 
+      const partes = ['Custo fixo atualizado'];
+      if (duvida) {
+        partes.push(
+          parcelaMudou
+            ? `parcela deste período passou para ${formatarDia(duvida.vencimentoNovo)}`
+            : `parcela deste período ficou em ${formatarDia(duvida.vencimentoAtual)}`,
+        );
+      }
+      if (retro?.parcelas) {
+        partes.push(
+          `${retro.parcelas} parcela(s) passada(s) lançada(s) como paga(s)`,
+        );
+      }
+
       return {
         ...this.toDto(retro?.despesa ?? updated),
         parcelasRetroativasPagas: retro?.parcelas ?? 0,
-        mensagem: retro?.parcelas
-          ? `Custo fixo atualizado · ${retro.parcelas} parcela(s) passada(s) lançada(s) como paga(s)`
-          : 'Custo fixo atualizado',
+        mensagem: partes.join(' · '),
       };
     });
   }
 
-  async remover(auth: AuthContext, id: string) {
+  /**
+   * Desativa o cadastro e cancela as previsões futuras.
+   * Pagamentos já feitos continuam na análise e no caixa: o custo existiu.
+   * Com `descartarPagamentos` (cadastro feito por engano), todas as parcelas
+   * do custo são canceladas e o histórico de pagamentos dele é apagado.
+   */
+  async remover(auth: AuthContext, id: string, descartarPagamentos = false) {
     return this.db.transaction(async (tx) => {
       const alteradas = await tx.update(
         this.tabela,
@@ -850,7 +1126,41 @@ export class DespesasFixasService implements OnModuleInit {
 
       await this.cancelarFluxoFuturo(tx, auth.empresaId, id);
 
-      return { mensagem: 'Custo fixo removido', id };
+      if (!descartarPagamentos) {
+        return { mensagem: 'Custo fixo removido', id, parcelasDescartadas: 0 };
+      }
+
+      const canceladas = await tx.query<{ id_transacao: string }>(
+        `
+        UPDATE ${this.db.table('fato_fluxo_caixa')}
+        SET status_financeiro = 'CANCELADO',
+            id_usuario_alteracao = @userId,
+            alterado_em = now()
+        WHERE id_empresa = @empresaId
+          AND id_despesa_fixa = @id
+          AND UPPER(status_financeiro) <> 'CANCELADO'
+        RETURNING id_transacao
+      `,
+        { empresaId: auth.empresaId, id, userId: auth.userId },
+      );
+      await tx.query(
+        `
+        DELETE FROM ${this.db.table('hist_pagamento_despesa_fixa')}
+        WHERE id_empresa = @empresaId AND id_despesa_fixa = @id
+      `,
+        { empresaId: auth.empresaId, id },
+      );
+      this.logger.log(
+        `Custo fixo ${id} removido com ${canceladas.length} parcela(s) descartada(s)`,
+      );
+
+      return {
+        mensagem: canceladas.length
+          ? `Custo fixo removido · ${canceladas.length} parcela(s) e os pagamentos dele saíram da análise e do caixa`
+          : 'Custo fixo removido',
+        id,
+        parcelasDescartadas: canceladas.length,
+      };
     });
   }
 
@@ -929,25 +1239,30 @@ export class DespesasFixasService implements OnModuleInit {
     await this.cancelarFluxoFuturo(tx, auth.empresaId, despesa.id_despesa_fixa);
 
     // Só regenera parcelas futuras — histórico (vencido/pago) permanece intacto.
-    // Parcela futura já paga continua valendo: não recria a mesma data
-    // (o índice fato_fluxo_despesa_venc_uk barraria a duplicata).
+    // A conta é por período: se o período já tem parcela (paga antes da hora,
+    // ou vencida com o dia antigo), a parcela do dia novo não é criada.
+    // Pela data exata, mudar o dia 15 para o dia 25 em 19/12 cobrava dezembro
+    // duas vezes (15/12 e 25/12).
     const hoje = this.hojeBrasil();
+    const diaInicio = await carregarDiaInicioPeriodo(
+      this.leitorTx(tx),
+      auth.empresaId,
+    );
     const ocupadas = await tx.query<{ data_vencimento: string }>(
       `
       SELECT data_vencimento::text AS data_vencimento
       FROM ${this.db.table('fato_fluxo_caixa')}
       WHERE id_empresa = @empresaId
         AND id_despesa_fixa = @idDespesa
-        AND data_vencimento >= @hoje::date
         AND UPPER(status_financeiro) <> 'CANCELADO'
     `,
-      { empresaId: auth.empresaId, idDespesa: despesa.id_despesa_fixa, hoje },
+      { empresaId: auth.empresaId, idDespesa: despesa.id_despesa_fixa },
     );
-    const jaExistem = new Set(
+    const datas = datasParaRegerar(
+      this.gerarDatasVencimento(despesa),
       ocupadas.map((r) => String(r.data_vencimento).slice(0, 10)),
-    );
-    const datas = this.gerarDatasVencimento(despesa).filter(
-      (d) => d >= hoje && !jaExistem.has(d),
+      hoje,
+      diaInicio,
     );
     if (!datas.length) return;
 
@@ -993,10 +1308,7 @@ export class DespesasFixasService implements OnModuleInit {
     despesa: DespesaRow,
   ): Promise<{ despesa: DespesaRow; parcelas: number }> {
     const recorte = await carregarRecorteAnalise(
-      {
-        query: (sql, params) => tx.query(sql, params),
-        table: (n) => this.db.table(n),
-      },
+      this.leitorTx(tx),
       auth.empresaId,
     );
     const inicio = recorte.analiseInicio;
@@ -1028,43 +1340,34 @@ export class DespesasFixasService implements OnModuleInit {
     if (!datas.length) return { despesa: atual, parcelas: 0 };
 
     const fluxo = this.db.table('fato_fluxo_caixa');
-    const existentes = await tx.query<{
-      id_transacao: string;
-      data_vencimento: string;
-      status_financeiro: string;
-      valor_previsto: number;
-    }>(
+    // Todas as parcelas do custo: a comparação é por período, e a parcela que
+    // ocupa o período pode ter outra data (o dia de vencimento mudou).
+    const existentes = await tx.query<ParcelaExistente>(
       `
       SELECT id_transacao, data_vencimento::text AS data_vencimento,
              status_financeiro, valor_previsto
       FROM ${fluxo}
       WHERE id_empresa = @empresaId
         AND id_despesa_fixa = @idDespesa
-        AND data_vencimento >= @inicio::date
-        AND data_vencimento < @hoje::date
         AND UPPER(status_financeiro) <> 'CANCELADO'
     `,
       {
         empresaId: auth.empresaId,
         idDespesa: despesa.id_despesa_fixa,
-        inicio,
-        hoje,
       },
     );
-    const porData = new Map(
-      existentes.map((r) => [String(r.data_vencimento).slice(0, 10), r]),
+    const diaInicio = await carregarDiaInicioPeriodo(
+      this.leitorTx(tx),
+      auth.empresaId,
     );
+    const plano = planoRetroativo(datas, existentes, hoje, diaInicio);
 
     const agora = new Date().toISOString();
     let parcelas = 0;
-    for (const data of datas) {
-      const existente = porData.get(data);
+    for (const { data, quitar: existente } of plano) {
       let idTransacao: string;
       let valor: number;
       if (existente) {
-        if (!STATUS_EM_ABERTO.has(existente.status_financeiro.toUpperCase())) {
-          continue;
-        }
         idTransacao = existente.id_transacao;
         valor = Number(existente.valor_previsto);
         await tx.query(
@@ -1145,15 +1448,7 @@ export class DespesasFixasService implements OnModuleInit {
     empresaId: string,
     idDespesa: string,
   ) {
-    // Lê pela própria transação: pelo pool seria uma 2ª conexão presa
-    // enquanto a transação segura a 1ª (com o pool cheio, trava).
-    const recorte = await carregarRecorteAnalise(
-      {
-        query: (sql, params) => tx.query(sql, params),
-        table: (n) => this.db.table(n),
-      },
-      empresaId,
-    );
+    const recorte = await carregarRecorteAnalise(this.leitorTx(tx), empresaId);
     await tx.query(
       `
       UPDATE ${this.db.table('fato_fluxo_caixa')}

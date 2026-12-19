@@ -48,6 +48,10 @@ interface AppState {
   podeGestaoFinanceira: boolean
   /** Vê ou gerencia a equipe. */
   podeGestaoEquipe: boolean
+  /** Vê o estoque de material (módulo custos). */
+  podeEstoque: boolean
+  /** Lança estoque inicial e contagem (custos:editar). */
+  podeEditarEstoque: boolean
   /** Fluxo de caixa e contas a pagar/receber. */
   podeVerCaixa: boolean
   /** Marca pago/recebido e informa o saldo inicial. */
@@ -225,6 +229,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       podeClientes: permissao('clientes') !== 'nenhum',
       podeGestaoFinanceira: permissao('custos_fixos') !== 'nenhum',
       podeGestaoEquipe: permissao('equipe') !== 'nenhum',
+      podeEstoque: permissao('custos') !== 'nenhum',
+      podeEditarEstoque: permissao('custos') === 'editar',
       podeVerCaixa: permissao('caixa') !== 'nenhum',
       podeEditarCaixa: permissao('caixa') === 'editar',
       isPlatform: usuario?.cargo === 'PLATFORM',
