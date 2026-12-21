@@ -1,4 +1,7 @@
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -11,8 +14,26 @@ import {
   Min,
   MinLength,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { CATEGORIA_IDS } from '../categorias';
+
+/** Resposta da pessoa para um vencimento que já passou quando o custo é cadastrado. */
+export class ParcelaPassadaDto {
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  vencimento!: string;
+
+  /** true = já foi paga; false = continua pendente (em atraso). */
+  @IsBoolean()
+  pago!: boolean;
+
+  /** Dia em que foi paga. Obrigatório quando pago. */
+  @ValidateIf((o: ParcelaPassadaDto) => o.pago === true)
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  dataPagamento?: string;
+}
 
 export class CriarDespesaFixaDto {
   @IsString()
@@ -57,6 +78,18 @@ export class CriarDespesaFixaDto {
   @IsOptional()
   @IsBoolean()
   retroativoPago?: boolean;
+
+  /**
+   * O custo começou num mês que já passou: uma resposta para cada vencimento
+   * entre o início (nunca antes do início da análise) e ontem. A lista tem
+   * de bater com os vencimentos que o servidor calcula.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(60)
+  @ValidateNested({ each: true })
+  @Type(() => ParcelaPassadaDto)
+  parcelasPassadas?: ParcelaPassadaDto[];
 }
 
 export class AtualizarDespesaFixaDto {

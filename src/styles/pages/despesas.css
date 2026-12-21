@@ -445,6 +445,185 @@
   white-space: nowrap;
 }
 
+.df-form-row.df-form-row-1 {
+  grid-template-columns: 1fr;
+}
+
+/* —— Novo custo fixo: quando começou e os meses que já passaram ————————— */
+.df-inicio {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.df-passo {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.df-passo legend {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+  padding: 0;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.df-passo-num {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--surface-canvas);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.df-inicio-mes {
+  display: block;
+  width: 100%;
+  max-width: 18rem;
+  margin-top: var(--sp-2);
+  height: var(--ctl-h-sm);
+}
+
+.df-passado-atalhos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+}
+
+.df-passado-lista {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.df-passado-item {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-sm);
+  background: var(--field-bg);
+}
+
+.df-passado-item.sem-resposta {
+  border-color: var(--warn-line);
+}
+
+.df-passado-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.df-passado-head strong {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.df-passado-head span {
+  font-size: var(--fs-12);
+  color: var(--text-muted-c);
+  font-variant-numeric: tabular-nums;
+}
+
+.df-passado-opcoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.df-passado-opcoes label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-12);
+  cursor: pointer;
+}
+
+.df-passado-opcoes input {
+  margin: 0;
+}
+
+.df-passado-opcoes label.ativa.pos {
+  border-color: var(--pos);
+  background: var(--pos-soft);
+}
+
+.df-passado-opcoes label.ativa.warn {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.df-passado-data {
+  max-width: 12rem;
+}
+
+.df-passado-efeito {
+  margin: 0;
+  font-size: var(--fs-12);
+  line-height: var(--lh-snug);
+  color: var(--text-muted-c);
+}
+
+.df-passado-efeito strong {
+  color: var(--text-default);
+}
+
+
+.df-passado-mes {
+  margin: calc(var(--sp-1) * -1) 0 0;
+  font-size: var(--fs-12);
+  line-height: var(--lh-snug);
+  color: var(--text-muted-c);
+}
+
+.df-passado-mes strong {
+  color: var(--text-default);
+  font-weight: 600;
+}
+
+.df-passado-alerta {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  font-size: var(--fs-12);
+  line-height: var(--lh-snug);
+  color: var(--text-default);
+}
+
+.df-passado-alerta svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--warn);
+}
+
 @media (max-width: 860px) {
   .df-cards {
     grid-template-columns: 1fr;

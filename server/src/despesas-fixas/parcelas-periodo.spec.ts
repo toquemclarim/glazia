@@ -1,5 +1,8 @@
 import {
   datasParaRegerar,
+  mensagemParcelasPassadas,
+  planoParcelasPassadas,
+  vencimentosPassados,
   parcelaEmDuvida,
   periodoDoVencimento,
   planoRetroativo,
@@ -116,5 +119,81 @@ describe('pergunta ao mudar o dia de vencimento', () => {
         hoje,
       ),
     ).toBeNull();
+  });
+});
+
+describe('meses que já passaram no cadastro', () => {
+  const hoje = '2026-12-21';
+  const inicio = '2026-11-01';
+
+  it('pergunta do início da análise até ontem', () => {
+    const datas = ['2026-10-10', '2026-11-10', '2026-12-10', '2026-12-21', '2027-01-10'];
+    expect(vencimentosPassados(datas, inicio, hoje)).toEqual([
+      '2026-11-10',
+      '2026-12-10',
+    ]);
+  });
+
+  it('novembro pago com atraso em dezembro, dezembro pendente', () => {
+    expect(
+      planoParcelasPassadas(
+        ['2026-11-10', '2026-12-10'],
+        [
+          { vencimento: '2026-11-10', pago: true, dataPagamento: '2026-12-03' },
+          { vencimento: '2026-12-10', pago: false },
+        ],
+        hoje,
+        inicio,
+      ),
+    ).toEqual([
+      { vencimento: '2026-11-10', dataPagamento: '2026-12-03' },
+      { vencimento: '2026-12-10', dataPagamento: null },
+    ]);
+  });
+
+  it('recusa lista que não bate com os vencimentos calculados', () => {
+    expect(() =>
+      planoParcelasPassadas(
+        ['2026-11-10', '2026-12-10'],
+        [{ vencimento: '2026-11-10', pago: false }],
+        hoje,
+        inicio,
+      ),
+    ).toThrow(/não batem/);
+    expect(() =>
+      planoParcelasPassadas(
+        ['2026-11-10'],
+        [
+          { vencimento: '2026-11-10', pago: false },
+          { vencimento: '2026-11-15', pago: false },
+        ],
+        hoje,
+        inicio,
+      ),
+    ).toThrow(/não batem/);
+  });
+
+  it('pago exige a data, que não pode ser futura nem antes do início', () => {
+    const tentar = (dataPagamento?: string) =>
+      planoParcelasPassadas(
+        ['2026-11-10'],
+        [{ vencimento: '2026-11-10', pago: true, dataPagamento }],
+        hoje,
+        inicio,
+      );
+    expect(() => tentar(undefined)).toThrow(/Informe em que dia/);
+    expect(() => tentar('2026-12-22')).toThrow(/10\/11\/2026: .*futura/);
+    expect(() => tentar('2026-10-31')).toThrow(/anterior ao início/);
+    expect(tentar('2026-11-05')).toEqual([
+      { vencimento: '2026-11-10', dataPagamento: '2026-11-05' },
+    ]);
+  });
+
+  it('mensagem conta pagos, atrasados e pendentes', () => {
+    expect(mensagemParcelasPassadas({ pagas: 0, pendentes: 0, atrasadas: 0 })).toEqual([]);
+    expect(mensagemParcelasPassadas({ pagas: 1, pendentes: 2, atrasadas: 1 })).toEqual([
+      '1 mês já pago entrou no caixa na data informada (1 com atraso: na linha do tempo aparece como pagamento atrasado)',
+      '2 meses ficaram pendentes e aparecem em atraso até serem pagos',
+    ]);
   });
 });

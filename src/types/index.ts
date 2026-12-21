@@ -777,6 +777,18 @@ export interface CriarDespesaFixaPayload {
   observacao?: string
   /** Lança como pagas as parcelas desde o início dos registros até ontem. */
   retroativoPago?: boolean
+  /**
+   * O custo começou num mês que já passou: uma resposta para cada vencimento
+   * do início até ontem (nunca antes do início dos registros).
+   */
+  parcelasPassadas?: ParcelaPassadaPayload[]
+}
+
+/** Vencimento que já passou: pago (com o dia) ou pendente. */
+export interface ParcelaPassadaPayload {
+  vencimento: string
+  pago: boolean
+  dataPagamento?: string
 }
 
 export interface AtualizarDespesaFixaPayload {

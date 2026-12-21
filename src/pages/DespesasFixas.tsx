@@ -13,6 +13,7 @@ import {
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
+import { CustoFixoInicio } from '../components/CustoFixoInicio'
 import { CATEGORIAS_CUSTO_FIXO } from '../data/categoriasCustoFixo'
 import {
   atualizarDespesaFixa,
@@ -27,8 +28,17 @@ import type {
   DespesaFixaCadastro,
   EscolhaVencimentoParcela,
   HistoricoPagamentoItem,
+  ParcelaPassadaPayload,
 } from '../types'
+import {
+  dataInicioDoMes,
+  mesesDeInicio,
+  vencimentosQueJaPassaram,
+  type InicioModo,
+  type RespostaMes,
+} from '../utils/custoFixoPassado'
 import { formatCurrency } from '../utils/format'
+import { normalizarDiaInicio } from '../utils/periodo'
 import { EmptyState } from '../components/ui/EmptyState'
 import { GlaziaSpinner } from '../components/ui/GlaziaSpinner'
 import { KpiCard } from '../components/ui/KpiCard'
@@ -66,12 +76,27 @@ type FormState = {
   semTermino: boolean
   dataFim: string
   observacao: string
-  /** Lançar como pagas as parcelas desde o início dos registros. */
+  /** Lançar como pagas as parcelas desde o início dos registros (edição). */
   retroativoPago: boolean
+  /** Cadastro novo: começou agora, num mês que já passou ou numa data futura. */
+  inicioModo: InicioModo
+  /** YYYY-MM do mês em que começou, quando inicioModo = 'passado'. */
+  inicioMes: string
+  dataFutura: string
+  /** Resposta para cada vencimento que já passou, pela data do vencimento. */
+  respostas: Record<string, RespostaMes>
+}
+
+const INICIO_PADRAO = {
+  inicioModo: 'agora' as InicioModo,
+  inicioMes: '',
+  dataFutura: '',
+  respostas: {} as Record<string, RespostaMes>,
 }
 
 function emptyForm(dataInicio = todayInput(), retroativoPago = false): FormState {
   return {
+    ...INICIO_PADRAO,
     descricao: '',
     categoriaId: CATEGORIAS_CUSTO_FIXO[0]?.id ?? 'outros',
     valorMensal: '',
@@ -89,6 +114,7 @@ function formFromItem(
   retroativoPago = false,
 ): FormState {
   return {
+    ...INICIO_PADRAO,
     retroativoPago,
     descricao: item.descricao,
     categoriaId: item.categoriaId,
@@ -277,6 +303,13 @@ export function DespesasFixas() {
   const hoje = hojeBrasil()
   // Começou a registrar numa data passada: os meses já pagos podem entrar como pagos.
   const retroDisponivel = Boolean(podePagar && analiseInicio && analiseInicio < hoje)
+  const diaInicio = normalizarDiaInicio(usuario?.diaInicioPeriodo)
+  /** Meses que o cadastro oferece como início: do primeiro mês registrado até hoje. */
+  const mesesInicio = useMemo(
+    () => mesesDeInicio(analiseInicio, diaInicio, hoje),
+    [analiseInicio, diaInicio, hoje],
+  )
+  const mesMaisAntigo = mesesInicio[mesesInicio.length - 1] ?? ''
   /** Custo que ainda não cobre o período desde o início dos registros. */
   const aRevisar = (item: DespesaFixaCadastro) =>
     guia && retroDisponivel && Boolean(analiseInicio) && item.dataInicio > analiseInicio!
@@ -346,6 +379,58 @@ export function DespesasFixas() {
     void carregar()
   }, [carregar])
 
+  /** Início do cadastro novo conforme a resposta a "Quando começou?". */
+  const dataInicioNovo =
+    form.inicioModo === 'passado' && form.inicioMes
+      ? dataInicioDoMes(form.inicioMes, diaInicio, analiseInicio)
+      : form.inicioModo === 'futuro'
+        ? form.dataFutura
+        : hoje
+  const vencimentosPassados = useMemo(
+    () =>
+      !editing && form.inicioModo === 'passado'
+        ? vencimentosQueJaPassaram(
+            dataInicioNovo,
+            form.semTermino ? null : form.dataFim || null,
+            Number(form.diaVencimento),
+            analiseInicio,
+            hoje,
+          )
+        : [],
+    [
+      editing,
+      form.inicioModo,
+      dataInicioNovo,
+      form.semTermino,
+      form.dataFim,
+      form.diaVencimento,
+      analiseInicio,
+      hoje,
+    ],
+  )
+  /**
+   * A conta do mês do início que vence antes do primeiro dia considerado não
+   * entra na lista (ex.: vence 05/11, registros desde 11/11). A tela avisa,
+   * para ninguém marcar esse pagamento na conta seguinte.
+   */
+  const contaForaDaLista = useMemo(() => {
+    if (editing || form.inicioModo !== 'passado') return null
+    const dia = Number(form.diaVencimento)
+    if (!Number.isInteger(dia) || dia < 1 || dia > 28) return null
+    const vencimento = `${dataInicioNovo.slice(0, 7)}-${String(dia).padStart(2, '0')}`
+    if (!(vencimento < dataInicioNovo)) return null
+    return {
+      vencimento,
+      motivo:
+        analiseInicio && vencimento < analiseInicio
+          ? ('registros' as const)
+          : ('mes' as const),
+    }
+  }, [editing, form.inicioModo, form.diaVencimento, dataInicioNovo, analiseInicio])
+  const faltamResponder = vencimentosPassados.filter(
+    (v) => form.respostas[v]?.pago == null,
+  ).length
+
   const maxValor = useMemo(
     () => Math.max(...itens.map((i) => i.valorMensal), 0),
     [itens],
@@ -353,11 +438,13 @@ export function DespesasFixas() {
 
   const abrirNovo = () => {
     setEditing(null)
-    setForm(
-      guia && retroDisponivel && analiseInicio
-        ? emptyForm(analiseInicio, true)
-        : emptyForm(),
-    )
+    // Vindo do assistente inicial, o mais comum é o custo já existir desde o
+    // primeiro mês registrado: a pergunta já abre nessa resposta.
+    setForm({
+      ...emptyForm(),
+      inicioModo: guia && mesMaisAntigo ? 'passado' : 'agora',
+      inicioMes: mesMaisAntigo,
+    })
     setErro(null)
     setOk(null)
     setPanelOpen(true)
@@ -434,18 +521,50 @@ export function DespesasFixas() {
           throw cause
         }
       } else {
+        if (form.inicioModo === 'futuro' && !(form.dataFutura > hoje)) {
+          setErro('Informe uma data futura para o início do custo')
+          return
+        }
+        let parcelasPassadas: ParcelaPassadaPayload[] | undefined
+        if (form.inicioModo === 'passado') {
+          if (faltamResponder) {
+            setErro(
+              faltamResponder === 1
+                ? 'Falta dizer se 1 mês que já passou foi pago ou está pendente'
+                : `Falta dizer se ${faltamResponder} meses que já passaram foram pagos ou estão pendentes`,
+            )
+            return
+          }
+          parcelasPassadas = vencimentosPassados.map((v) => {
+            const r = form.respostas[v]!
+            return r.pago
+              ? { vencimento: v, pago: true, dataPagamento: r.data }
+              : { vencimento: v, pago: false }
+          })
+          const semData = parcelasPassadas.find(
+            (p) =>
+              p.pago &&
+              (!p.dataPagamento ||
+                p.dataPagamento > hoje ||
+                (analiseInicio != null && p.dataPagamento < analiseInicio)),
+          )
+          if (semData) {
+            setErro(
+              `Confira o dia do pagamento da parcela que venceu em ${formatDataIso(semData.vencimento)}`,
+            )
+            return
+          }
+        }
         const res = await criarDespesaFixa({
           descricao: form.descricao.trim(),
           categoriaId: form.categoriaId,
           valorMensal: valor,
           diaVencimento: dia,
-          dataInicio: form.dataInicio,
+          dataInicio: dataInicioNovo,
           semTermino: form.semTermino,
           dataFim: form.semTermino ? undefined : form.dataFim,
           observacao: form.observacao.trim() || undefined,
-          ...(retroDisponivel && form.retroativoPago
-            ? { retroativoPago: true }
-            : {}),
+          ...(parcelasPassadas ? { parcelasPassadas } : {}),
         })
         setOk(res.mensagem)
       }
@@ -597,13 +716,13 @@ export function DespesasFixas() {
             <p>
               Aluguel, salários, contador, internet… Revise os sugeridos
               (ajuste o valor real ou remova) e adicione os seus.
-              {retroDisponivel && analiseInicio && (
+              {mesMaisAntigo && analiseInicio && (
                 <>
                   {' '}
                   Como você começou a registrar em{' '}
-                  <strong>{formatDataIso(analiseInicio)}</strong>, marque
-                  {' “Já paguei desde…” '}para os meses que já passaram
-                  entrarem como pagos.
+                  <strong>{formatDataIso(analiseInicio)}</strong>, ao incluir um
+                  custo escolha <strong>“Começou num mês que já passou”</strong> e
+                  diga, mês a mês, o que já foi pago e o que está pendente.
                 </>
               )}
             </p>
@@ -903,8 +1022,9 @@ export function DespesasFixas() {
                   {editing ? 'Editar custo fixo' : 'Novo custo fixo'}
                 </h3>
                 <p>
-                  Nome livre + categoria. A vigência define até quando entra no
-                  fluxo de caixa.
+                  {editing
+                    ? 'Nome livre + categoria. A vigência define até quando entra no fluxo de caixa.'
+                    : 'Preencha o custo e diga quando ele começou. Se foi num mês que já passou, você informa o que já foi pago.'}
                 </p>
               </div>
               <button
@@ -980,7 +1100,8 @@ export function DespesasFixas() {
                 </div>
               </div>
 
-              <div className="df-form-row">
+              <div className={editing ? 'df-form-row' : 'df-form-row df-form-row-1'}>
+                {editing && (
                 <div className="field">
                   <label htmlFor="df-inicio">Início da vigência</label>
                   <input
@@ -993,6 +1114,7 @@ export function DespesasFixas() {
                     required
                   />
                 </div>
+                )}
                 <div className="field">
                   <label htmlFor="df-fim">Término</label>
                   <input
@@ -1023,7 +1145,38 @@ export function DespesasFixas() {
                 Sem data de término (custo contínuo)
               </label>
 
-              {retroDisponivel && analiseInicio && (
+              {!editing && (
+                <CustoFixoInicio
+                  modo={form.inicioModo}
+                  mes={form.inicioMes || mesMaisAntigo}
+                  dataFutura={form.dataFutura}
+                  meses={mesesInicio}
+                  vencimentos={vencimentosPassados}
+                  respostas={form.respostas}
+                  descricao={form.descricao}
+                  valor={parseMoney(form.valorMensal) || 0}
+                  diaInicio={diaInicio}
+                  analiseInicio={analiseInicio}
+                  hoje={hoje}
+                  podePagar={podePagar}
+                  contaForaDaLista={contaForaDaLista}
+                  desabilitado={salvando}
+                  onModo={(inicioModo) =>
+                    setForm((f) => ({
+                      ...f,
+                      inicioModo,
+                      inicioMes: f.inicioMes || mesMaisAntigo,
+                    }))
+                  }
+                  onMes={(inicioMes) => setForm((f) => ({ ...f, inicioMes }))}
+                  onDataFutura={(dataFutura) => setForm((f) => ({ ...f, dataFutura }))}
+                  onResposta={(v, r) =>
+                    setForm((f) => ({ ...f, respostas: { ...f.respostas, [v]: r } }))
+                  }
+                />
+              )}
+
+              {editing && retroDisponivel && analiseInicio && (
                 <label className="lanc-check df-check-topo">
                   <input
                     type="checkbox"
@@ -1074,7 +1227,12 @@ export function DespesasFixas() {
                 <button
                   type="submit"
                   className="btn btn-accent"
-                  disabled={salvando}
+                  disabled={salvando || (!editing && faltamResponder > 0)}
+                  title={
+                    !editing && faltamResponder > 0
+                      ? 'Responda os meses que já passaram'
+                      : undefined
+                  }
                 >
                   {salvando ? (
                     <>
@@ -1082,6 +1240,8 @@ export function DespesasFixas() {
                     </>
                   ) : editing ? (
                     'Salvar alterações'
+                  ) : faltamResponder > 0 ? (
+                    `Responda ${faltamResponder === 1 ? '1 mês' : `${faltamResponder} meses`} para incluir`
                   ) : (
                     'Incluir custo fixo'
                   )}
