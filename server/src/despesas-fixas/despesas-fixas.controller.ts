@@ -92,6 +92,7 @@ export class DespesasFixasController {
       id,
       body?.idTransacao,
       body?.dataPagamento,
+      body?.valorAcrescimo,
     );
   }
 

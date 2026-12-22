@@ -772,18 +772,23 @@ export async function marcarDespesaPaga(
   idTransacao?: string,
   /** YYYY-MM-DD; vazio = hoje. */
   dataPagamento?: string,
+  /** Juros, multa ou taxas pagos junto, em R$. Não muda o valor padrão. */
+  valorAcrescimo?: number,
 ) {
   return apiRequest<{
     idPagamento: string
     dataPagamento: string
     competencia: string
     valorPago: number
+    valorPadrao: number
+    valorAcrescimo: number
     mensagem: string
   }>(`/despesas-fixas/${encodeURIComponent(id)}/marcar-pago`, {
     method: 'POST',
     body: JSON.stringify({
       ...(idTransacao ? { idTransacao } : {}),
       ...(dataPagamento ? { dataPagamento } : {}),
+      ...(valorAcrescimo && valorAcrescimo > 0 ? { valorAcrescimo } : {}),
     }),
   })
 }

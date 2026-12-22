@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  BadgePercent,
   History,
   Infinity as InfinityIcon,
   LayoutGrid,
@@ -310,6 +311,10 @@ export function DespesasFixas() {
   )
   const [marcandoPago, setMarcandoPago] = useState(false)
   const [dataPago, setDataPago] = useState(hoje)
+  /** Resposta à pergunta dos juros/multa/taxas no pagamento. */
+  const [teveAcrescimo, setTeveAcrescimo] = useState(false)
+  const [acrescimoTexto, setAcrescimoTexto] = useState('')
+  const [erroPago, setErroPago] = useState<string | null>(null)
   const [histOpen, setHistOpen] = useState<DespesaFixaCadastro | null>(null)
   const [histItens, setHistItens] = useState<HistoricoPagamentoItem[]>([])
   const [histLoading, setHistLoading] = useState(false)
@@ -534,11 +539,22 @@ export function DespesasFixas() {
 
   const abrirConfirmPago = (item: DespesaFixaCadastro) => {
     setDataPago(hoje)
+    setTeveAcrescimo(false)
+    setAcrescimoTexto('')
+    setErroPago(null)
     setConfirmPago(item)
   }
 
   const confirmarMarcarPago = async () => {
     if (!confirmPago) return
+    const acrescimo = teveAcrescimo
+      ? Math.round(parseMoney(acrescimoTexto) * 100) / 100
+      : 0
+    if (teveAcrescimo && !(acrescimo > 0)) {
+      setErroPago('Informe o valor dos juros, multa ou taxas pagos a mais')
+      return
+    }
+    setErroPago(null)
     setMarcandoPago(true)
     setErro(null)
     try {
@@ -552,12 +568,14 @@ export function DespesasFixas() {
         confirmPago.id,
         idTransacao,
         dataPago && dataPago !== hoje ? dataPago : undefined,
+        acrescimo || undefined,
       )
       setOk(res.mensagem)
       setConfirmPago(null)
       await carregar()
     } catch (cause) {
-      setErro(
+      // Aparece dentro do modal, que continua aberto.
+      setErroPago(
         cause instanceof Error
           ? cause.message
           : 'Não foi possível marcar como pago',
@@ -1282,10 +1300,16 @@ export function DespesasFixas() {
         </div>
       )}
 
-      {confirmPago && (
+      {confirmPago && (() => {
+        const valorPadrao =
+          confirmPago.proximaParcela?.valor ?? confirmPago.valorMensal
+        const acrescimo = teveAcrescimo
+          ? Math.round(parseMoney(acrescimoTexto) * 100) / 100
+          : 0
+        return (
         <div className="df-drawer-backdrop" role="presentation">
           <div
-            className="df-confirm glass"
+            className="df-confirm df-confirm-wide glass"
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="df-confirm-title"
@@ -1305,7 +1329,7 @@ export function DespesasFixas() {
                   <strong>
                     {formatDataIso(confirmPago.proximaParcela.dataVencimento)}
                   </strong>{' '}
-                  ({formatCurrency(confirmPago.valorMensal)}) sai da lista de
+                  ({formatCurrency(valorPadrao)}) sai da lista de
                   próximos vencimentos.
                 </>
               )}
@@ -1322,6 +1346,87 @@ export function DespesasFixas() {
                 onChange={(e) => setDataPago(e.target.value || hoje)}
               />
             </div>
+            <p id="df-acrescimo-pergunta" className="df-confirm-pergunta">
+              Algum valor de juros, multa ou taxa contratual foi somado ao
+              valor padrão de <strong>{confirmPago.descricao}</strong>?
+            </p>
+            <div
+              className="corte-mes df-confirm-field"
+              role="radiogroup"
+              aria-labelledby="df-acrescimo-pergunta"
+            >
+              <label
+                className={`corte-mes-opcao${!teveAcrescimo ? ' ativa' : ''}`}
+              >
+                <input
+                  type="radio"
+                  name="df-acrescimo"
+                  checked={!teveAcrescimo}
+                  disabled={marcandoPago}
+                  onChange={() => {
+                    setTeveAcrescimo(false)
+                    setErroPago(null)
+                  }}
+                />
+                <span>
+                  <strong>Não, paguei o valor padrão</strong>
+                  <span>{formatCurrency(valorPadrao)}</span>
+                </span>
+              </label>
+              <label
+                className={`corte-mes-opcao${teveAcrescimo ? ' ativa' : ''}`}
+              >
+                <input
+                  type="radio"
+                  name="df-acrescimo"
+                  checked={teveAcrescimo}
+                  disabled={marcandoPago}
+                  onChange={() => {
+                    setTeveAcrescimo(true)
+                    setErroPago(null)
+                  }}
+                />
+                <span>
+                  <strong>Sim, paguei com acréscimo</strong>
+                  <span>Juros por atraso, multa ou taxa do contrato.</span>
+                </span>
+              </label>
+            </div>
+            {teveAcrescimo && (
+              <>
+                <div className="field df-confirm-field">
+                  <label htmlFor="df-acrescimo-valor">
+                    Valor dos juros, multa ou taxas (R$)
+                  </label>
+                  <input
+                    id="df-acrescimo-valor"
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    value={acrescimoTexto}
+                    autoFocus
+                    disabled={marcandoPago}
+                    onChange={(e) => {
+                      setAcrescimoTexto(e.target.value)
+                      setErroPago(null)
+                    }}
+                  />
+                </div>
+                {acrescimo > 0 && (
+                  <p className="df-confirm-saldo">
+                    Total pago:{' '}
+                    <strong>{formatCurrency(valorPadrao + acrescimo)}</strong>.
+                    Esse total entra no caixa e no resultado deste mês. Os
+                    próximos meses continuam com o valor padrão de{' '}
+                    {formatCurrency(confirmPago.valorMensal)}.
+                  </p>
+                )}
+              </>
+            )}
+            {erroPago && (
+              <p className="lanc-error df-confirm-field" role="alert">
+                {erroPago}
+              </p>
+            )}
             <div className="df-form-actions">
               <button
                 type="button"
@@ -1348,7 +1453,8 @@ export function DespesasFixas() {
             </div>
           </div>
         </div>
-      )}
+        )
+      })()}
 
       {histOpen && (
         <div className="df-drawer-backdrop" role="presentation">
@@ -1386,20 +1492,41 @@ export function DespesasFixas() {
               </p>
             ) : (
               <ul className="df-hist-list">
-                {histItens.map((h) => (
-                  <li key={h.id}>
-                    <div>
-                      <strong>
-                        Pago em {h.dataPagamento.split('-').reverse().join('/')}
-                      </strong>
-                      <span>
-                        Competência{' '}
-                        {h.competencia.split('-').reverse().join('/')}
-                      </span>
-                    </div>
-                    <em>{formatCurrency(h.valorPago)}</em>
-                  </li>
-                ))}
+                {histItens.map((h) => {
+                  const acrescimo = h.valorAcrescimo ?? 0
+                  const dica = acrescimo
+                    ? `Pago com ${formatCurrency(acrescimo)} de juros, multa ou taxas (valor padrão ${formatCurrency(h.valorPadrao ?? h.valorPago - acrescimo)})`
+                    : undefined
+                  return (
+                    <li key={h.id}>
+                      <div>
+                        <strong>
+                          Pago em{' '}
+                          {h.dataPagamento.split('-').reverse().join('/')}
+                        </strong>
+                        <span>
+                          Competência{' '}
+                          {h.competencia.split('-').reverse().join('/')}
+                          {acrescimo > 0 &&
+                            ` · ${formatCurrency(h.valorPadrao ?? h.valorPago - acrescimo)} + ${formatCurrency(acrescimo)} de juros/taxas`}
+                        </span>
+                      </div>
+                      <em className="df-hist-valor">
+                        {acrescimo > 0 && (
+                          <span
+                            className="df-hist-juros"
+                            title={dica}
+                            aria-label={dica}
+                            role="img"
+                          >
+                            <BadgePercent size={15} aria-hidden="true" />
+                          </span>
+                        )}
+                        {formatCurrency(h.valorPago)}
+                      </em>
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </div>

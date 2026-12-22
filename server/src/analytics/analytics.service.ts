@@ -111,10 +111,11 @@ export class AnalyticsService {
       /*
        * Competência do período comercial: o valor é o da parcela gravada
        * na época (valor_previsto). Alterar ou desativar o cadastro não
-       * reescreve vencimento que já passou.
+       * reescreve vencimento que já passou. Parcela paga conta pelo valor
+       * pago (valor_realizado), que inclui juros, multa ou taxas pagos junto.
        */
       custo_fixo AS (
-        SELECT COALESCE(SUM(f.valor_previsto), 0) AS valor
+        SELECT COALESCE(SUM(COALESCE(f.valor_realizado, f.valor_previsto)), 0) AS valor
         FROM ${fluxo} f
         WHERE f.id_empresa = @empresaId
           AND f.id_despesa_fixa IS NOT NULL
@@ -758,22 +759,35 @@ export class AnalyticsService {
       ativo: row.ativo ?? true,
     }));
 
-    const itens = movimentos.map((row) => ({
-      categoria: row.categoria,
-      subcategoria: row.subcategoria,
-      descricao: row.descricao,
-      idDespesaFixa: row.id_despesa_fixa,
-      dataVencimento: row.data_vencimento,
-      dataPagamento: row.data_pagamento,
-      valorPrevisto: Number(row.valor_previsto),
-      valorRealizado:
-        row.valor_realizado == null ? null : Number(row.valor_realizado),
-      status: row.status_financeiro,
-      tipo: row.tipo_movimentacao,
-    }));
+    const itens = movimentos.map((row) => {
+      const valorPrevisto = Number(row.valor_previsto);
+      const valorRealizado =
+        row.valor_realizado == null ? null : Number(row.valor_realizado);
+      return {
+        categoria: row.categoria,
+        subcategoria: row.subcategoria,
+        descricao: row.descricao,
+        idDespesaFixa: row.id_despesa_fixa,
+        dataVencimento: row.data_vencimento,
+        dataPagamento: row.data_pagamento,
+        valorPrevisto,
+        valorRealizado,
+        /** Juros, multa ou taxas pagos acima do valor padrão da parcela. */
+        valorAcrescimo:
+          valorRealizado == null
+            ? 0
+            : Math.max(
+                Math.round((valorRealizado - valorPrevisto) * 100) / 100,
+                0,
+              ),
+        status: row.status_financeiro,
+        tipo: row.tipo_movimentacao,
+      };
+    });
 
+    // Igual ao resultado do mês: parcela paga conta pelo valor pago.
     const totalParcelas = itens.reduce(
-      (sum, item) => sum + item.valorPrevisto,
+      (sum, item) => sum + (item.valorRealizado ?? item.valorPrevisto),
       0,
     );
 

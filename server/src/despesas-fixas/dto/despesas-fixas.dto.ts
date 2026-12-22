@@ -131,4 +131,15 @@ export class MarcarPagoDto {
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   dataPagamento?: string;
+
+  /**
+   * Juros, multa ou taxa contratual pagos junto com a parcela, em R$.
+   * Somam no valor pago (caixa e resultado do mês) sem mudar o valor
+   * padrão do cadastro nem as próximas parcelas. Vazio ou 0 = sem acréscimo.
+   */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(9_999_999)
+  valorAcrescimo?: number;
 }

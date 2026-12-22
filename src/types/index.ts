@@ -233,6 +233,8 @@ export interface CustoFixoItem {
   dataPagamento: string | null
   valorPrevisto: number
   valorRealizado: number | null
+  /** Juros, multa ou taxas pagos acima do valor padrão (0 = nenhum). */
+  valorAcrescimo?: number
   status: string
   tipo: string
 }
@@ -732,6 +734,8 @@ export interface DespesaFixaCadastro {
     idTransacao: string
     dataVencimento: string | null
     status: string | null
+    /** Valor padrão gravado na parcela. */
+    valor?: number | null
   } | null
   parcelaMesAtualPaga?: boolean
   parcelaMesAtualId?: string | null
@@ -760,7 +764,12 @@ export interface HistoricoPagamentoItem {
   id: string
   dataPagamento: string
   competencia: string
+  /** Total pago, com juros/multa/taxas quando houve. */
   valorPago: number
+  /** Valor padrão da parcela, sem acréscimo. */
+  valorPadrao?: number
+  /** Juros, multa ou taxas pagos acima do valor padrão (0 = nenhum). */
+  valorAcrescimo?: number
   idUsuario: string | null
   observacao: string | null
   criadoEm: string

@@ -445,6 +445,30 @@
   white-space: nowrap;
 }
 
+.df-hist-list .df-hist-valor {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* Pagamento com juros, multa ou taxas acima do valor padrão */
+.df-hist-list .df-hist-juros {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--warn);
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-line);
+  cursor: help;
+}
+
+.df-confirm .df-confirm-pergunta {
+  color: var(--text-default);
+  margin-bottom: var(--sp-3);
+}
+
 @media (max-width: 860px) {
   .df-cards {
     grid-template-columns: 1fr;

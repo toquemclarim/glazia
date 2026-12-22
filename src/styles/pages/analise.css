@@ -264,6 +264,15 @@
   margin-bottom: var(--sp-3);
 }
 
+/* Parcela paga com juros, multa ou taxas acima do valor padrão */
+.analise-juros {
+  display: inline-flex;
+  vertical-align: -2px;
+  margin-right: var(--sp-1);
+  color: var(--warn);
+  cursor: help;
+}
+
 /* —— Projeção ——————————————————————————————————————————————————————— */
 .analise-projecao {
   padding: var(--sp-5);

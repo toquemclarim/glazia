@@ -1153,7 +1153,7 @@ export async function gerarRelatorioPdf(
           nome:
             [i.categoria, i.subcategoria].filter(Boolean).join(' / ') || 'Custo',
           venc: i.dataVencimento?.split('-').reverse().join('/') ?? '—',
-          valor: i.valorPrevisto,
+          valor: i.valorRealizado ?? i.valorPrevisto,
           status: i.status,
         }))
       : (custosFixos.vigentes ?? []).map((v) => ({

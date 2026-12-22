@@ -67,6 +67,35 @@ function formatarDia(ymd: string): string {
   return ymd.slice(0, 10).split('-').reverse().join('/');
 }
 
+const centavos = (v: number) => Math.round(v * 100) / 100;
+
+const BRL = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL',
+});
+
+/**
+ * Valor pago de uma parcela com juros, multa ou taxa contratual somados ao
+ * valor padrão. O acréscimo não muda o valor padrão (valor_previsto): entra
+ * só no valor pago (valor_realizado) desta parcela.
+ */
+export function valorPagoComAcrescimo(
+  valorPadrao: number,
+  acrescimo?: number | null,
+): { valorPago: number; acrescimo: number } {
+  const extra = centavos(Math.max(Number(acrescimo ?? 0), 0));
+  return { valorPago: centavos(Number(valorPadrao) + extra), acrescimo: extra };
+}
+
+/** Acréscimo de um pagamento já feito: o que passou do valor padrão. */
+export function acrescimoDoPagamento(
+  valorPago: number,
+  valorPadrao: number | null | undefined,
+): number {
+  if (valorPadrao == null) return 0;
+  return Math.max(centavos(Number(valorPago) - Number(valorPadrao)), 0);
+}
+
 /** Período comercial (YYYY-MM) em que cai um vencimento. */
 export function periodoDoVencimento(data: string, diaInicio: number): string {
   return mesAtualComercial(diaInicio, instanteDoDia(data.slice(0, 10)));
@@ -478,6 +507,7 @@ export class DespesasFixasService implements OnModuleInit {
         proxima_parcela_id: string | null;
         proxima_parcela_vencimento: string | null;
         proxima_parcela_status: string | null;
+        proxima_parcela_valor: number | null;
         parcela_mes_atual_status: string | null;
         parcela_mes_atual_id: string | null;
         qtd_pagamentos: number;
@@ -495,6 +525,7 @@ export class DespesasFixasService implements OnModuleInit {
         prox.id_transacao AS proxima_parcela_id,
         prox.data_vencimento AS proxima_parcela_vencimento,
         prox.status_financeiro AS proxima_parcela_status,
+        prox.valor_previsto AS proxima_parcela_valor,
         mes.id_transacao AS parcela_mes_atual_id,
         mes.status_financeiro AS parcela_mes_atual_status,
         COALESCE(hist.qtd, 0) AS qtd_pagamentos,
@@ -504,7 +535,8 @@ export class DespesasFixasService implements OnModuleInit {
         paga_ciclo.data_pagamento AS parcela_ciclo_paga_em
       FROM ${this.tabela} d
       LEFT JOIN LATERAL (
-        SELECT f.id_transacao, f.data_vencimento, f.status_financeiro
+        SELECT f.id_transacao, f.data_vencimento, f.status_financeiro,
+               f.valor_previsto
         FROM ${this.db.table('fato_fluxo_caixa')} f
         WHERE f.id_despesa_fixa = d.id_despesa_fixa
           AND f.id_empresa = d.id_empresa
@@ -565,6 +597,10 @@ export class DespesasFixasService implements OnModuleInit {
               idTransacao: r.proxima_parcela_id,
               dataVencimento: r.proxima_parcela_vencimento,
               status: r.proxima_parcela_status,
+              valor:
+                r.proxima_parcela_valor == null
+                  ? null
+                  : Number(r.proxima_parcela_valor),
             }
           : null,
         parcelaMesAtualPaga,
@@ -673,15 +709,19 @@ export class DespesasFixasService implements OnModuleInit {
       id_usuario: string | null;
       observacao: string | null;
       criado_em: string;
+      valor_padrao: number | null;
     }>(
       `
       SELECT
-        id_pagamento, data_pagamento, competencia, valor_pago,
-        id_usuario, observacao, criado_em
-      FROM ${this.db.table('hist_pagamento_despesa_fixa')}
-      WHERE id_empresa = @empresaId AND id_despesa_fixa = @id
-        AND ${sqlDataVisivel('competencia')}
-      ORDER BY data_pagamento DESC, criado_em DESC
+        h.id_pagamento, h.data_pagamento, h.competencia, h.valor_pago,
+        h.id_usuario, h.observacao, h.criado_em,
+        f.valor_previsto AS valor_padrao
+      FROM ${this.db.table('hist_pagamento_despesa_fixa')} h
+      LEFT JOIN ${this.db.table('fato_fluxo_caixa')} f
+        ON f.id_transacao = h.id_transacao AND f.id_empresa = h.id_empresa
+      WHERE h.id_empresa = @empresaId AND h.id_despesa_fixa = @id
+        AND ${sqlDataVisivel('h.competencia')}
+      ORDER BY h.data_pagamento DESC, h.criado_em DESC
     `,
       {
         empresaId: auth.empresaId,
@@ -697,6 +737,11 @@ export class DespesasFixasService implements OnModuleInit {
         dataPagamento: r.data_pagamento,
         competencia: r.competencia,
         valorPago: Number(r.valor_pago),
+        /** Valor padrão da parcela (sem juros/multa/taxas). */
+        valorPadrao:
+          r.valor_padrao == null ? Number(r.valor_pago) : Number(r.valor_padrao),
+        /** Juros, multa ou taxa pagos acima do valor padrão. */
+        valorAcrescimo: acrescimoDoPagamento(r.valor_pago, r.valor_padrao),
         idUsuario: r.id_usuario,
         observacao: r.observacao,
         criadoEm: r.criado_em,
@@ -707,12 +752,16 @@ export class DespesasFixasService implements OnModuleInit {
   /**
    * Diretor/ADM sinaliza a parcela em aberto mais antiga como paga
    * (atraso do mês atual ou de meses anteriores — nunca a do mês seguinte).
+   * `valorAcrescimo`: juros, multa ou taxa contratual pagos junto. Entra no
+   * valor pago desta parcela (caixa e resultado do mês); o valor padrão do
+   * cadastro e das próximas parcelas não muda.
    */
   async marcarPago(
     auth: AuthContext,
     idDespesa: string,
     idTransacao?: string,
     dataPagamento?: string,
+    valorAcrescimo?: number,
   ) {
     const hojeBr = this.hojeBrasil();
     const recorteAntes = await carregarRecorteAnalise(this.db, auth.empresaId);
@@ -771,6 +820,13 @@ export class DespesasFixasService implements OnModuleInit {
 
       const hoje = pagoEm;
       const idPagamento = `pag_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+      const { valorPago, acrescimo } = valorPagoComAcrescimo(
+        Number(parcela.valor_previsto),
+        valorAcrescimo,
+      );
+      const observacao = acrescimo
+        ? `Inclui ${BRL.format(acrescimo)} de juros, multa ou taxas`
+        : null;
 
       const updated = await tx.query<{ id_transacao: string }>(
         `
@@ -787,7 +843,7 @@ export class DespesasFixasService implements OnModuleInit {
       `,
         {
           hoje,
-          valor: parcela.valor_previsto,
+          valor: valorPago,
           userId: auth.userId,
           idTransacao: parcela.id_transacao,
           empresaId: auth.empresaId,
@@ -807,7 +863,7 @@ export class DespesasFixasService implements OnModuleInit {
           data_pagamento, competencia, valor_pago, id_usuario, observacao, criado_em
         ) VALUES (
           @idPagamento, @empresaId, @idDespesa, @idTransacao,
-          @hoje, @competencia, @valor, @userId, NULL, now()
+          @hoje, @competencia, @valor, @userId, @observacao, now()
         )
         ON CONFLICT (id_pagamento) DO NOTHING
       `,
@@ -818,23 +874,31 @@ export class DespesasFixasService implements OnModuleInit {
           idTransacao: parcela.id_transacao,
           hoje,
           competencia: parcela.data_vencimento,
-          valor: parcela.valor_previsto,
+          valor: valorPago,
           userId: auth.userId,
+          observacao,
         },
       );
 
       this.logger.log(
-        `Pagamento ${idPagamento} · despesa ${idDespesa} · parcela ${parcela.id_transacao} · ${hoje}`,
+        `Pagamento ${idPagamento} · despesa ${idDespesa} · parcela ${parcela.id_transacao} · ${hoje}${
+          acrescimo ? ` · acréscimo ${acrescimo}` : ''
+        }`,
       );
 
+      const pagaEm = `${despesa.descricao} marcada como paga em ${formatarDia(hoje)}`;
       return {
         idPagamento,
         idDespesaFixa: idDespesa,
         idTransacao: parcela.id_transacao,
         dataPagamento: hoje,
         competencia: parcela.data_vencimento,
-        valorPago: Number(parcela.valor_previsto),
-        mensagem: `${despesa.descricao} marcada como paga em ${hoje.split('-').reverse().join('/')}`,
+        valorPago,
+        valorPadrao: Number(parcela.valor_previsto),
+        valorAcrescimo: acrescimo,
+        mensagem: acrescimo
+          ? `${pagaEm} · ${BRL.format(valorPago)}, com ${BRL.format(acrescimo)} de juros, multa ou taxas`
+          : pagaEm,
       };
     });
   }

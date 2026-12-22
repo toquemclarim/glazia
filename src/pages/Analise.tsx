@@ -1,4 +1,4 @@
-import { Check, History } from 'lucide-react'
+import { BadgePercent, Check, History } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -931,7 +931,19 @@ export function Analise() {
                         {item.subcategoria ? ` / ${item.subcategoria}` : ''}
                       </td>
                       <td className="date">{item.dataVencimento}</td>
-                      <td className="num">{formatCurrency(item.valorPrevisto)}</td>
+                      <td className="num">
+                        {(item.valorAcrescimo ?? 0) > 0 && (
+                          <span
+                            className="analise-juros"
+                            role="img"
+                            title={`Inclui ${formatCurrency(item.valorAcrescimo!)} de juros, multa ou taxas (valor padrão ${formatCurrency(item.valorPrevisto)})`}
+                            aria-label={`Inclui ${formatCurrency(item.valorAcrescimo!)} de juros, multa ou taxas`}
+                          >
+                            <BadgePercent size={13} aria-hidden="true" />
+                          </span>
+                        )}
+                        {formatCurrency(item.valorRealizado ?? item.valorPrevisto)}
+                      </td>
                     </tr>
                   ))
                 )}
