@@ -802,7 +802,11 @@ export async function historicoPagamentosDespesa(id: string) {
 
 export async function criarDespesaFixa(payload: CriarDespesaFixaPayload) {
   return apiRequest<
-    DespesaFixaCadastro & { mensagem: string; parcelasRetroativasPagas?: number }
+    DespesaFixaCadastro & {
+      mensagem: string
+      parcelasRetroativasPagas?: number
+      parcelasPassadasPendentes?: number
+    }
   >(
     '/despesas-fixas',
     {

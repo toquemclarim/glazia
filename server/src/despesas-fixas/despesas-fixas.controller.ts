@@ -76,7 +76,11 @@ export class DespesasFixasController {
     @PermissoesAtuais() permissoes: MapaPermissoes,
     @Body() body: CriarDespesaFixaDto,
   ) {
-    assertPodeMexerNoCaixa(Boolean(body.retroativoPago), permissoes);
+    assertPodeMexerNoCaixa(
+      Boolean(body.retroativoPago) ||
+        Boolean(body.parcelasPassadas?.some((p) => p.pago)),
+      permissoes,
+    );
     return this.service.criar(auth, body);
   }
 

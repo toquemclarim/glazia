@@ -1,6 +1,7 @@
 import {
   aplicarSaldoCorrido,
   classificarCategoria,
+  diasDeAtraso,
   limitarJanela,
   montarEvento,
   montarSerie,
@@ -208,6 +209,45 @@ describe('linha do tempo do caixa', () => {
       rotulo: 'Competência',
       valor: '12/2026',
     });
+  });
+
+  it('despesa fixa paga depois do vencimento vira pagamento atrasado', () => {
+    const e = montarEvento(
+      linha({
+        valor: 3500,
+        id_despesa_fixa: 'df_1',
+        despesa_descricao: 'Aluguel',
+        data_vencimento: '2026-11-10',
+        data_pagamento: '2026-12-03',
+      }),
+    );
+    expect(e.titulo).toBe('Pagamento atrasado de Aluguel');
+    expect(e.data).toBe('2026-12-03');
+    expect(e.detalhes).toContainEqual({
+      rotulo: 'Atraso',
+      valor: 'Pago 23 dias depois do vencimento',
+    });
+  });
+
+  it('despesa fixa paga no vencimento ou antes não é atrasada', () => {
+    for (const data_pagamento of ['2026-11-10', '2026-11-05']) {
+      const e = montarEvento(
+        linha({
+          id_despesa_fixa: 'df_1',
+          despesa_descricao: 'Aluguel',
+          data_vencimento: '2026-11-10',
+          data_pagamento,
+        }),
+      );
+      expect(e.titulo).toBe('Aluguel');
+      expect(e.detalhes.some((d) => d.rotulo === 'Atraso')).toBe(false);
+    }
+  });
+
+  it('conta dias de atraso', () => {
+    expect(diasDeAtraso('2026-11-10', '2026-11-11')).toBe(1);
+    expect(diasDeAtraso('2026-11-10', '2026-11-10')).toBe(0);
+    expect(diasDeAtraso(null, '2026-11-10')).toBe(0);
   });
 
   it('soma por categoria na ordem fixa', () => {

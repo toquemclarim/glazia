@@ -196,6 +196,118 @@ export function planoRetroativo<T extends ParcelaExistente>(
   return plano;
 }
 
+/** Resposta para um vencimento que já passou quando o custo é cadastrado. */
+export type RespostaParcelaPassada = {
+  vencimento: string;
+  pago: boolean;
+  dataPagamento?: string;
+};
+
+/** null em dataPagamento = pendente. */
+export type ParcelaPassadaPlanejada = {
+  vencimento: string;
+  dataPagamento: string | null;
+};
+
+/**
+ * Vencimentos que o cadastro pergunta, um a um: do início do custo até
+ * ontem, nunca antes do início da análise (o primeiro mês registrado).
+ */
+export function vencimentosPassados(
+  vencimentos: string[],
+  analiseInicio: string | null,
+  hoje: string,
+): string[] {
+  return vencimentos.filter(
+    (d) => (!analiseInicio || d >= analiseInicio) && d < hoje,
+  );
+}
+
+/**
+ * Confere as respostas com os vencimentos que o servidor calcula (uma para
+ * cada, nem mais nem menos) e valida o dia de cada pagamento: não pode ser
+ * futuro nem anterior ao início da análise. Pode ser antes do vencimento
+ * (pago adiantado) ou depois (pago com atraso).
+ */
+export function planoParcelasPassadas(
+  esperados: string[],
+  respostas: RespostaParcelaPassada[],
+  hoje: string,
+  analiseInicio: string | null,
+): ParcelaPassadaPlanejada[] {
+  const porData = new Map<string, RespostaParcelaPassada>();
+  for (const r of respostas) {
+    if (porData.has(r.vencimento)) {
+      throw new BadRequestException(
+        `O vencimento de ${formatarDia(r.vencimento)} foi respondido duas vezes`,
+      );
+    }
+    porData.set(r.vencimento, r);
+  }
+  const sobra = [...porData.keys()].some((d) => !esperados.includes(d));
+  const falta = esperados.some((d) => !porData.has(d));
+  if (sobra || falta) {
+    throw new BadRequestException({
+      statusCode: 400,
+      code: 'PARCELAS_PASSADAS_DESATUALIZADAS',
+      message:
+        'Os meses que já passaram não batem com o início e o dia de vencimento informados. Revise a lista de meses e salve de novo.',
+    });
+  }
+
+  return esperados.map((vencimento) => {
+    const r = porData.get(vencimento)!;
+    if (!r.pago) return { vencimento, dataPagamento: null };
+    if (!r.dataPagamento?.trim()) {
+      throw new BadRequestException(
+        `Informe em que dia foi paga a parcela que venceu em ${formatarDia(vencimento)}`,
+      );
+    }
+    try {
+      return {
+        vencimento,
+        dataPagamento: validarDataPagamento(
+          r.dataPagamento,
+          hoje,
+          analiseInicio,
+        ),
+      };
+    } catch (err) {
+      const motivo = err instanceof Error ? err.message : 'Data inválida';
+      throw new BadRequestException(
+        `Parcela que venceu em ${formatarDia(vencimento)}: ${motivo}`,
+      );
+    }
+  });
+}
+
+/** Partes da mensagem de sucesso do cadastro sobre os meses que já passaram. */
+export function mensagemParcelasPassadas(r: {
+  pagas: number;
+  pendentes: number;
+  atrasadas: number;
+}): string[] {
+  const partes: string[] = [];
+  if (r.pagas) {
+    partes.push(
+      (r.pagas === 1
+        ? '1 mês já pago entrou no caixa na data informada'
+        : `${r.pagas} meses já pagos entraram no caixa nas datas informadas`) +
+        (r.atrasadas
+          ? ` (${r.atrasadas} com atraso: na linha do tempo aparece${r.atrasadas === 1 ? '' : 'm'} como pagamento atrasado)`
+          : ''),
+    );
+  }
+  if (r.pendentes) {
+    partes.push(
+      r.pendentes === 1
+        ? '1 mês ficou pendente e aparece em atraso até ser pago'
+        : `${r.pendentes} meses ficaram pendentes e aparecem em atraso até serem pagos`,
+    );
+  }
+  return partes;
+}
+
 /** Meses à frente gerados no fluxo quando o custo não tem término. */
 const HORIZONTE_MESES_SEM_FIM = 18;
 
@@ -966,6 +1078,11 @@ export class DespesasFixasService implements OnModuleInit {
 
     const cat = getCategoriaCustoFixo(dto.categoriaId);
     if (!cat) throw new BadRequestException('Categoria inválida');
+    if (dto.retroativoPago && dto.parcelasPassadas) {
+      throw new BadRequestException(
+        'Informe os meses passados mês a mês ou marque todos como pagos, não os dois',
+      );
+    }
 
     const row: DespesaRow = {
       id_despesa_fixa: `df_${randomUUID().replace(/-/g, '').slice(0, 16)}`,
@@ -980,8 +1097,27 @@ export class DespesasFixasService implements OnModuleInit {
       observacao: dto.observacao?.trim() || null,
     };
 
+    // Respostas mês a mês conferidas antes de gravar qualquer coisa.
+    const hoje = this.hojeBrasil();
+    const recorte = dto.parcelasPassadas
+      ? await carregarRecorteAnalise(this.db, auth.empresaId)
+      : null;
+    const planoPassadas =
+      dto.parcelasPassadas && recorte
+        ? planoParcelasPassadas(
+            vencimentosPassados(
+              this.gerarDatasVencimento(row),
+              recorte.analiseInicio,
+              hoje,
+            ),
+            dto.parcelasPassadas,
+            hoje,
+            recorte.analiseInicio,
+          )
+        : [];
+
     // Cadastro e previsões no fluxo precisam nascer juntos.
-    const retro = await this.db.transaction(async (tx) => {
+    const { retro, passadas } = await this.db.transaction(async (tx) => {
       await this.ensurePlanoContas(tx, auth.empresaId, cat.id);
       await tx.insert(this.tabela, [
         {
@@ -991,19 +1127,121 @@ export class DespesasFixasService implements OnModuleInit {
         },
       ]);
       await this.syncFluxoParaDespesa(tx, auth, row);
-      return dto.retroativoPago
-        ? this.lancarRetroativoPago(tx, auth, row)
-        : null;
+      return {
+        retro: dto.retroativoPago
+          ? await this.lancarRetroativoPago(tx, auth, row)
+          : null,
+        passadas: await this.lancarParcelasPassadas(
+          tx,
+          auth,
+          row,
+          planoPassadas,
+        ),
+      };
     });
 
     const final = retro?.despesa ?? row;
+    const partes = ['Custo fixo cadastrado'];
+    if (retro?.parcelas) {
+      partes.push(
+        `${retro.parcelas} parcela(s) passada(s) lançada(s) como paga(s)`,
+      );
+    }
+    partes.push(...mensagemParcelasPassadas(passadas));
     return {
       ...this.toDto(final),
-      parcelasRetroativasPagas: retro?.parcelas ?? 0,
-      mensagem: retro?.parcelas
-        ? `Custo fixo cadastrado · ${retro.parcelas} parcela(s) passada(s) lançada(s) como paga(s)`
-        : 'Custo fixo cadastrado e previsto no fluxo de caixa',
+      parcelasRetroativasPagas: (retro?.parcelas ?? 0) + passadas.pagas,
+      parcelasPassadasPendentes: passadas.pendentes,
+      mensagem:
+        partes.length === 1
+          ? 'Custo fixo cadastrado e previsto no fluxo de caixa'
+          : partes.join(' · '),
     };
+  }
+
+  /**
+   * Grava as parcelas dos meses que já passaram, como a pessoa respondeu:
+   * paga no dia informado (o caixa desconta nesse dia, e o mês financeiro é o
+   * do pagamento pelo fechamento da empresa) ou pendente (VENCIDO, em atraso).
+   * Só para cadastro novo: o custo ainda não tem parcela nenhuma no passado.
+   */
+  private async lancarParcelasPassadas(
+    tx: Queryable,
+    auth: AuthContext,
+    despesa: DespesaRow,
+    plano: ParcelaPassadaPlanejada[],
+  ): Promise<{ pagas: number; pendentes: number; atrasadas: number }> {
+    const resultado = { pagas: 0, pendentes: 0, atrasadas: 0 };
+    if (!plano.length) return resultado;
+
+    const fluxo = this.db.table('fato_fluxo_caixa');
+    const agora = new Date().toISOString();
+    const valor = Number(despesa.valor_mensal);
+    for (const { vencimento, dataPagamento } of plano) {
+      const idTransacao = `flx_${randomUUID().replace(/-/g, '').slice(0, 18)}`;
+      const pago = dataPagamento != null;
+      await tx.insert(fluxo, [
+        {
+          id_transacao: idTransacao,
+          id_empresa: auth.empresaId,
+          tipo_movimentacao: 'SAIDA',
+          id_plano_contas: despesa.id_plano_contas,
+          id_projeto: null,
+          data_vencimento: vencimento,
+          data_pagamento: dataPagamento,
+          valor_previsto: valor,
+          valor_realizado: pago ? valor : null,
+          metodo_pagamento: null,
+          status_financeiro: pago ? 'PAGO' : 'VENCIDO',
+          data_competencia: vencimento,
+          id_despesa_fixa: despesa.id_despesa_fixa,
+          id_venda: null,
+          descricao: despesa.descricao,
+          id_usuario_criacao: auth.userId,
+          criado_em: agora,
+          id_usuario_alteracao: null,
+          alterado_em: null,
+          origem: pago ? 'RETROATIVO' : 'RECORRENCIA',
+        },
+      ]);
+      if (!pago) {
+        resultado.pendentes += 1;
+        continue;
+      }
+      const atrasado = dataPagamento > vencimento;
+      await tx.query(
+        `
+        INSERT INTO ${this.db.table('hist_pagamento_despesa_fixa')} (
+          id_pagamento, id_empresa, id_despesa_fixa, id_transacao,
+          data_pagamento, competencia, valor_pago, id_usuario, observacao, criado_em
+        ) VALUES (
+          @idPagamento, @empresaId, @idDespesa, @idTransacao,
+          @dataPagamento, @competencia, @valor, @userId, @observacao, now()
+        )
+        ON CONFLICT (id_pagamento) DO NOTHING
+      `,
+        {
+          idPagamento: `pag_${randomUUID().replace(/-/g, '').slice(0, 16)}`,
+          empresaId: auth.empresaId,
+          idDespesa: despesa.id_despesa_fixa,
+          idTransacao,
+          dataPagamento,
+          competencia: vencimento,
+          valor,
+          userId: auth.userId,
+          observacao: atrasado
+            ? `Pago com atraso em ${formatarDia(dataPagamento)} (vencia em ${formatarDia(vencimento)}). Informado no cadastro.`
+            : 'Pagamento informado no cadastro',
+        },
+      );
+      resultado.pagas += 1;
+      if (atrasado) resultado.atrasadas += 1;
+    }
+
+    this.logger.log(
+      `Meses passados de ${despesa.id_despesa_fixa}: ${resultado.pagas} pago(s) (${resultado.atrasadas} com atraso) · ${resultado.pendentes} pendente(s)`,
+    );
+    return resultado;
   }
 
   async atualizar(auth: AuthContext, id: string, dto: AtualizarDespesaFixaDto) {

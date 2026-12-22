@@ -149,6 +149,22 @@ function competenciaBr(iso: string | null | undefined): string | null {
   return y && m ? `${m}/${y}` : null;
 }
 
+/** Dias entre o vencimento e o pagamento; 0 quando pago no dia ou antes. */
+export function diasDeAtraso(
+  vencimento: string | null | undefined,
+  pagamento: string | null | undefined,
+): number {
+  const v = String(vencimento ?? '').slice(0, 10);
+  const p = String(pagamento ?? '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || !/^\d{4}-\d{2}-\d{2}$/.test(p)) {
+    return 0;
+  }
+  const dias = Math.round(
+    (Date.parse(`${p}T12:00:00Z`) - Date.parse(`${v}T12:00:00Z`)) / 86_400_000,
+  );
+  return dias > 0 ? dias : 0;
+}
+
 function brl(n: number): string {
   return Number(n).toLocaleString('pt-BR', {
     style: 'currency',
@@ -271,7 +287,9 @@ export function montarEvento(
       break;
     }
     case 'DESPESA_FIXA': {
-      titulo = texto(r.despesa_descricao) ?? 'Despesa fixa';
+      const nome = texto(r.despesa_descricao) ?? 'Despesa fixa';
+      const atraso = diasDeAtraso(r.data_vencimento, r.data_pagamento);
+      titulo = atraso > 0 ? `Pagamento atrasado de ${nome}` : nome;
       observacao = texto(r.pagamento_observacao) ?? texto(r.despesa_observacao);
       origem = { tipo: 'DESPESA_FIXA', id: r.id_despesa_fixa };
       add(
@@ -279,6 +297,12 @@ export function montarEvento(
         competenciaBr(r.pagamento_competencia ?? r.data_competencia),
       );
       add('Vencimento', dataBr(r.data_vencimento));
+      if (atraso > 0) {
+        add(
+          'Atraso',
+          `Pago ${atraso} ${atraso === 1 ? 'dia' : 'dias'} depois do vencimento`,
+        );
+      }
       add('Categoria', r.plano_subcategoria ?? r.plano_categoria);
       add('Forma de pagamento', metodoLegivel(r.metodo_pagamento));
       break;
