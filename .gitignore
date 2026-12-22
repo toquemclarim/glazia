@@ -139,3 +139,6 @@ $RECYCLE.BIN/
 *.njsproj
 *.sln
 *.sw?
+
+# Claude Code Worktrees
+.claude/worktrees/
